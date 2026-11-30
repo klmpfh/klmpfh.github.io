@@ -45,6 +45,12 @@ relativ, über die eigene `src`-Angabe.
 - `/abz/` – Arbeitszeit-Tracker, erfasst Arbeitszeiten für den Tag ohne Speicherung.
 - `/choose/` – Choose Wisely: lost eine Option aus einer Liste oder markiert einen
   zufälligen Punkt auf einem Foto.
+- `/dilemma/` – Dilemma: Entscheidungshilfe für zwei oder mehr Optionen. Kategorien (mit Gewicht ½×–3×) werden je Option
+  mit 0–10 Punkten bewertet, per Schieberegler oder Auswahlliste (Umschalter, gemerkt). Mehr Punkte heißt immer besser.
+  Ein Ergebnis gibt es erst, wenn jede Kategorie für jede Option bewertet ist; bis dahin zeigt die Seite, was noch offen ist,
+  und springt auf Knopfdruck zur nächsten offenen Bewertung. Ergebnis: gewichteter Schnitt je Option als Rangliste, Pro &
+  Contra je Option (Abstand zum Schnitt der anderen in der Kategorie) und Übersichtstabelle. Mehrere Dilemmas im localStorage,
+  Export/Import als JSON (Import fügt immer hinzu).
 - `/ical/` – iCal Terminsuche, findet freie Termin-Slots anhand mehrerer iCal-Dateien.
 - `/ical/tools/` – entfernt/anonymisiert persönliche Daten aus iCal-Dateien und
   exportiert sie im gewünschten Zeitraum als .ics oder als maschinenlesbares CSV.

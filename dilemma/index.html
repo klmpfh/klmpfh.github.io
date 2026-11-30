@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Wägt zwei oder mehr Optionen über Kategorien mit 0 bis 10 Punkten gegeneinander ab, damit die Entscheidung leichter fällt.">
+<title>Dilemma</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/reset.css">
+<link rel="stylesheet" href="../assets/css/theme.css">
+<style>
+    :root {
+        --container-bg: var(--theme-surface);
+        --card-bg: var(--theme-surface-muted);
+        --text-color: var(--theme-text);
+        --text-muted: var(--theme-text-muted);
+        --primary: var(--theme-accent);
+        --primary-strong: var(--theme-accent-strong);
+        --primary-light: var(--theme-accent-soft);
+        --primary-border: var(--theme-accent-border);
+        --success: var(--theme-success);
+        --success-light: var(--theme-success-soft);
+        --warning: var(--theme-warning);
+        --warning-light: var(--theme-warning-soft);
+        --warning-text: var(--theme-warning-text);
+        --danger: var(--theme-danger);
+        --danger-light: var(--theme-danger-soft);
+        --border-color: var(--theme-border);
+        --input-bg: var(--theme-gray-100);
+    }
+
+    body {
+        padding: calc(var(--theme-nav-height) + 30px) 15px 60px;
+        display: flex;
+        justify-content: center;
+        min-height: 100vh;
+    }
+
+    .container {
+        width: 100%;
+        max-width: 820px;
+    }
+
+    header {
+        text-align: center;
+        margin-bottom: 24px;
+    }
+
+    header h1 {
+        font-size: 28px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+    }
+
+    header p {
+        color: var(--text-muted);
+        font-size: 13px;
+        margin-top: 6px;
+    }
+
+    .panel {
+        background: var(--container-bg);
+        border: 1px solid var(--border-color);
+        border-top: 3px solid var(--primary);
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 18px;
+        box-shadow: var(--theme-shadow-sm);
+    }
+
+    .panel-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+
+    .panel-title {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .panel-head + .hint,
+    .panel-title + .hint {
+        margin-top: -6px;
+    }
+
+    .hint {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        line-height: 1.45;
+        margin-bottom: 12px;
+    }
+
+    input[type="text"],
+    select {
+        width: 100%;
+        background: var(--input-bg);
+        border: 2px solid var(--border-color);
+        border-radius: 8px;
+        color: var(--text-color);
+        font-family: inherit;
+        font-size: 14px;
+        padding: 8px 10px;
+        outline: none;
+        transition: border-color 0.2s, box-shadow 0.2s;
+        min-height: 40px;
+    }
+
+    input[type="text"]::placeholder {
+        color: var(--theme-gray-400);
+    }
+
+    input[type="text"]:focus,
+    select:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px var(--primary-light);
+    }
+
+    .btn {
+        border: none;
+        border-radius: 8px;
+        padding: 9px 14px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        font-family: inherit;
+        transition: filter 0.15s, background 0.15s, color 0.15s, border-color 0.15s;
+        white-space: nowrap;
+    }
+
+    .btn-primary {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .btn-primary:hover {
+        filter: brightness(1.1);
+    }
+
+    .btn-ghost {
+        background: transparent;
+        border: 1px solid var(--border-color);
+        color: var(--text-muted);
+    }
+
+    .btn-ghost:hover {
+        border-color: var(--primary);
+        color: var(--primary-strong);
+    }
+
+    .btn-icon {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 17px;
+        line-height: 1;
+        cursor: pointer;
+        transition: color 0.15s, border-color 0.15s, background 0.15s;
+    }
+
+    .btn-icon:hover:not(:disabled) {
+        color: var(--danger);
+        border-color: var(--border-color);
+        background: var(--danger-light);
+    }
+
+    .btn-icon:disabled {
+        opacity: 0.3;
+        cursor: default;
+    }
+
+    /* ---------- Dilemma-Auswahl ---------- */
+
+    .dilemma-bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .dilemma-bar select {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .title-input {
+        margin-top: 12px;
+    }
+
+    .title-input input {
+        font-size: 17px;
+        font-weight: 700;
+    }
+
+    .file-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+    }
+
+    .file-actions .spacer {
+        flex: 1;
+    }
+
+    /* ---------- Optionen ---------- */
+
+    .option-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 8px;
+    }
+
+    .option-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .option-dot {
+        flex: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+    }
+
+    .add-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+    }
+
+    .add-row input {
+        flex: 1;
+        min-width: 0;
+    }
+
+    /* ---------- Kategorien ---------- */
+
+    .mode-switch {
+        display: inline-flex;
+        border: 1px solid var(--border-color);
+        border-radius: 999px;
+        padding: 2px;
+        gap: 2px;
+        flex: none;
+    }
+
+    .mode-switch button {
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+    }
+
+    .mode-switch button[aria-pressed="true"] {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .category-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .category {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 12px;
+    }
+
+    .category.incomplete {
+        border-color: var(--warning);
+    }
+
+    .category-head {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+
+    .category-head input {
+        flex: 1;
+        min-width: 0;
+        font-weight: 700;
+    }
+
+    .category-head select {
+        width: auto;
+        flex: none;
+        font-size: 13px;
+    }
+
+    .rating {
+        display: grid;
+        grid-template-columns: minmax(80px, 160px) 1fr 34px;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0;
+    }
+
+    .rating-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13.5px;
+        font-weight: 600;
+        min-width: 0;
+    }
+
+    .rating-label span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rating input[type="range"] {
+        width: 100%;
+        accent-color: var(--primary);
+        cursor: pointer;
+        height: 28px;
+    }
+
+    .rating.unset input[type="range"] {
+        accent-color: var(--theme-gray-400);
+        opacity: 0.45;
+    }
+
+    .rating.unset select {
+        border-color: var(--warning);
+    }
+
+    .rating-value {
+        text-align: right;
+        font-weight: 800;
+        font-size: 16px;
+        font-variant-numeric: tabular-nums;
+        color: var(--theme-text-strong);
+    }
+
+    .rating.unset .rating-value {
+        color: var(--warning);
+    }
+
+    .rating.flash {
+        animation: flash 1.2s ease-out;
+        border-radius: 6px;
+    }
+
+    @keyframes flash {
+        0%, 40% { background: var(--warning-light); }
+        100% { background: transparent; }
+    }
+
+    .scale-legend {
+        display: grid;
+        grid-template-columns: minmax(80px, 160px) 1fr 34px;
+        gap: 10px;
+        font-size: 10.5px;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    .scale-legend div {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    @media (max-width: 520px) {
+        .rating,
+        .scale-legend {
+            grid-template-columns: 1fr 34px;
+            gap: 2px 10px;
+        }
+
+        .rating-label {
+            grid-column: 1 / -1;
+        }
+
+        .scale-legend > :first-child {
+            display: none;
+        }
+    }
+
+    .empty {
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 13px;
+        padding: 18px 10px;
+        border: 1px dashed var(--border-color);
+        border-radius: 10px;
+    }
+
+    /* ---------- Ergebnis ---------- */
+
+    .progress {
+        height: 8px;
+        border-radius: 999px;
+        background: var(--input-bg);
+        overflow: hidden;
+        margin: 10px 0 12px;
+    }
+
+    .progress div {
+        height: 100%;
+        background: var(--warning);
+        border-radius: 999px;
+        transition: width 0.25s;
+    }
+
+    .open-box {
+        background: var(--warning-light);
+        color: var(--warning-text);
+        border-radius: 10px;
+        padding: 14px;
+        font-size: 13.5px;
+        line-height: 1.45;
+    }
+
+    .open-box strong {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .open-box .btn {
+        margin-top: 10px;
+    }
+
+    .verdict {
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--theme-text-strong);
+        margin-bottom: 14px;
+        line-height: 1.35;
+    }
+
+    .verdict small {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-muted);
+        margin-top: 3px;
+    }
+
+    .ranking {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .rank-row {
+        display: grid;
+        grid-template-columns: 26px minmax(80px, 180px) 1fr 54px;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .rank-pos {
+        font-weight: 800;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .rank-name {
+        font-weight: 700;
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rank-bar {
+        height: 14px;
+        background: var(--input-bg);
+        border-radius: 999px;
+        overflow: hidden;
+    }
+
+    .rank-bar div {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.3s;
+    }
+
+    .rank-score {
+        text-align: right;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .procon {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 10px;
+        margin-top: 18px;
+    }
+
+    .procon-card {
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 12px;
+        background: var(--card-bg);
+    }
+
+    .procon-card h3 {
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+    }
+
+    .procon-card ul {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 13px;
+    }
+
+    .procon-card li {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .procon-card li b {
+        font-variant-numeric: tabular-nums;
+        flex: none;
+    }
+
+    .procon-card .pro b { color: var(--success); }
+    .procon-card .con b { color: var(--danger); }
+    .procon-card .none { color: var(--text-muted); }
+
+    .procon-sub {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        margin: 8px 0 4px;
+    }
+
+    .matrix-wrap {
+        overflow-x: auto;
+        margin-top: 18px;
+    }
+
+    table.matrix {
+        border-collapse: separate;
+        border-spacing: 3px;
+        font-size: 13px;
+        width: 100%;
+    }
+
+    .matrix th {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-muted);
+        text-align: center;
+        padding: 4px 6px;
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .matrix th:first-child,
+    .matrix td:first-child {
+        text-align: left;
+    }
+
+    .matrix td {
+        padding: 6px 8px;
+        text-align: center;
+        border-radius: 6px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+    }
+
+    .matrix td.cat {
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .matrix td.cat small {
+        color: var(--text-muted);
+        font-weight: 500;
+        margin-left: 4px;
+    }
+
+    .matrix td.best {
+        outline: 2px solid var(--primary);
+    }
+
+    .matrix tfoot td {
+        border-top: 1px solid var(--border-color);
+        font-weight: 800;
+    }
+
+    footer {
+        text-align: center;
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 10px;
+    }
+</style>
+</head>
+<body>
+<script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <header>
+        <h1>Dilemma</h1>
+        <p>Optionen gegeneinander abwägen – jede Kategorie für jede Option mit 0 bis 10 Punkten.</p>
+    </header>
+
+    <section class="panel">
+        <div class="dilemma-bar">
+            <select id="dilemmaSelect" aria-label="Dilemma auswählen"></select>
+            <button class="btn btn-ghost" id="newDilemma" type="button">+ Neu</button>
+            <button class="btn-icon" id="deleteDilemma" type="button" title="Dilemma löschen" aria-label="Dilemma löschen">🗑</button>
+        </div>
+        <div class="title-input">
+            <input type="text" id="dilemmaTitle" placeholder="Worum geht's? z. B. „Job wechseln oder bleiben?“" aria-label="Frage">
+        </div>
+        <div class="file-actions">
+            <button class="btn btn-ghost" id="exportBtn" type="button">Export (JSON)</button>
+            <button class="btn btn-ghost" id="importBtn" type="button">Import</button>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <span class="panel-title">Optionen</span>
+        </div>
+        <p class="hint">Zwischen was entscheidest du dich? Mindestens zwei, gern auch mehr.</p>
+        <div class="option-list" id="optionList"></div>
+        <form class="add-row" id="addOptionForm">
+            <input type="text" id="newOptionName" placeholder="Weitere Option …" aria-label="Neue Option">
+            <button class="btn btn-primary" type="submit">+ Option</button>
+        </form>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <span class="panel-title">Kategorien &amp; Punkte</span>
+            <div class="mode-switch" role="group" aria-label="Eingabe">
+                <button type="button" data-mode="slider">Regler</button>
+                <button type="button" data-mode="select">Auswahl</button>
+            </div>
+        </div>
+        <p class="hint">Mehr Punkte heißt immer: besser für dich. Auch Nachteile wie Kosten oder Aufwand so bewerten – günstig = viele Punkte, teuer = wenige. Mit dem Gewicht zählt eine Kategorie mehr oder weniger.</p>
+        <div class="category-list" id="categoryList"></div>
+        <form class="add-row" id="addCategoryForm">
+            <input type="text" id="newCategoryName" placeholder="Neue Kategorie, z. B. Geld, Zeit, Bauchgefühl …" aria-label="Neue Kategorie">
+            <button class="btn btn-primary" type="submit">+ Kategorie</button>
+        </form>
+    </section>
+
+    <section class="panel" id="resultPanel">
+        <div class="panel-head">
+            <span class="panel-title">Ergebnis</span>
+        </div>
+        <div id="result"></div>
+    </section>
+
+    <footer>Daten bleiben nur in diesem Browser (localStorage).</footer>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    var STORE_KEY = 'klmpfh-dilemma';
+    var MODE_KEY = 'klmpfh-dilemma-mode';
+
+    var WEIGHTS = [
+        { value: 0.5, label: '½× weniger wichtig' },
+        { value: 1,   label: '1× normal' },
+        { value: 2,   label: '2× wichtig' },
+        { value: 3,   label: '3× sehr wichtig' }
+    ];
+
+    // Farben der Optionen: feste Farbtöne, gleiche Sättigung/Helligkeit,
+    // damit sie unabhängig von der zufälligen Akzentfarbe unterscheidbar bleiben.
+    var OPTION_HUES = [210, 25, 150, 290, 50, 340, 180, 260, 100, 0];
+
+    function optionColor(index) {
+        return 'hsl(' + OPTION_HUES[index % OPTION_HUES.length] + ', 62%, 48%)';
+    }
+
+    function uid() {
+        return Math.random().toString(36).slice(2, 10);
+    }
+
+    function el(tag, attrs, children) {
+        var node = document.createElement(tag);
+        if (attrs) {
+            Object.keys(attrs).forEach(function (key) {
+                var val = attrs[key];
+                if (val === undefined || val === null || val === false) return;
+                if (key === 'class') node.className = val;
+                else if (key === 'text') node.textContent = val;
+                else if (key === 'style') node.style.cssText = val;
+                else if (key.indexOf('on') === 0) node.addEventListener(key.slice(2), val);
+                else if (val === true) node.setAttribute(key, '');
+                else node.setAttribute(key, val);
+            });
+        }
+        (children || []).forEach(function (child) {
+            if (child === null || child === undefined) return;
+            node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+        });
+        return node;
+    }
+
+    function fmt(n) {
+        return n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    }
+
+    function fmtSigned(n) {
+        return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
+    }
+
+    // ---------- Datenmodell ----------
+
+    function newDilemma() {
+        return {
+            id: uid(),
+            title: '',
+            options: [
+                { id: uid(), name: '' },
+                { id: uid(), name: '' }
+            ],
+            categories: [],
+            ratings: {}
+        };
+    }
+
+    function sanitizeDilemma(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        var d = {
+            id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
+            title: typeof raw.title === 'string' ? raw.title : '',
+            options: [],
+            categories: [],
+            ratings: {}
+        };
+        (Array.isArray(raw.options) ? raw.options : []).forEach(function (o) {
+            if (!o || typeof o !== 'object') return;
+            d.options.push({ id: typeof o.id === 'string' && o.id ? o.id : uid(), name: typeof o.name === 'string' ? o.name : '' });
+        });
+        while (d.options.length < 2) d.options.push({ id: uid(), name: '' });
+        (Array.isArray(raw.categories) ? raw.categories : []).forEach(function (c) {
+            if (!c || typeof c !== 'object') return;
+            var w = Number(c.weight);
+            d.categories.push({
+                id: typeof c.id === 'string' && c.id ? c.id : uid(),
+                name: typeof c.name === 'string' ? c.name : '',
+                weight: WEIGHTS.some(function (x) { return x.value === w; }) ? w : 1
+            });
+        });
+        var ratings = raw.ratings && typeof raw.ratings === 'object' ? raw.ratings : {};
+        d.categories.forEach(function (c) {
+            var row = ratings[c.id];
+            if (!row || typeof row !== 'object') return;
+            d.options.forEach(function (o) {
+                var v = Number(row[o.id]);
+                if (row[o.id] !== null && row[o.id] !== undefined && Number.isInteger(v) && v >= 0 && v <= 10) {
+                    if (!d.ratings[c.id]) d.ratings[c.id] = {};
+                    d.ratings[c.id][o.id] = v;
+                }
+            });
+        });
+        return d;
+    }
+
+    function load() {
+        var data = null;
+        try { data = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { /* leer */ }
+        var dilemmas = [];
+        if (data && Array.isArray(data.dilemmas)) {
+            data.dilemmas.forEach(function (raw) {
+                var d = sanitizeDilemma(raw);
+                if (d) dilemmas.push(d);
+            });
+        }
+        if (!dilemmas.length) dilemmas.push(newDilemma());
+        var current = data && dilemmas.some(function (d) { return d.id === data.current; }) ? data.current : dilemmas[0].id;
+        return { current: current, dilemmas: dilemmas };
+    }
+
+    var state = load();
+    var mode = (function () {
+        try { return localStorage.getItem(MODE_KEY) === 'select' ? 'select' : 'slider'; } catch (e) { return 'slider'; }
+    })();
+
+    function save() {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* voll oder gesperrt */ }
+    }
+
+    function cur() {
+        for (var i = 0; i < state.dilemmas.length; i++) {
+            if (state.dilemmas[i].id === state.current) return state.dilemmas[i];
+        }
+        return state.dilemmas[0];
+    }
+
+    function getRating(d, catId, optId) {
+        var row = d.ratings[catId];
+        return row && typeof row[optId] === 'number' ? row[optId] : null;
+    }
+
+    function setRating(d, catId, optId, value) {
+        if (value === null) {
+            if (d.ratings[catId]) delete d.ratings[catId][optId];
+            return;
+        }
+        if (!d.ratings[catId]) d.ratings[catId] = {};
+        d.ratings[catId][optId] = value;
+    }
+
+    function optionName(d, opt) {
+        var name = opt.name.trim();
+        return name || 'Option ' + (d.options.indexOf(opt) + 1);
+    }
+
+    function categoryName(d, cat) {
+        var name = cat.name.trim();
+        return name || 'Kategorie ' + (d.categories.indexOf(cat) + 1);
+    }
+
+    function dilemmaLabel(d, index) {
+        var t = d.title.trim();
+        if (t) return t;
+        var names = d.options.map(function (o) { return o.name.trim(); }).filter(Boolean);
+        return names.length >= 2 ? names.join(' oder ') : 'Dilemma ' + (index + 1);
+    }
+
+    /** Alle offenen Bewertungen (Kategorie × Option) in Anzeigereihenfolge. */
+    function openCells(d) {
+        var open = [];
+        d.categories.forEach(function (c) {
+            d.options.forEach(function (o) {
+                if (getRating(d, c.id, o.id) === null) open.push({ cat: c, opt: o });
+            });
+        });
+        return open;
+    }
+
+    // ---------- Rendering: Dilemma-Auswahl ----------
+
+    var $select = document.getElementById('dilemmaSelect');
+    var $title = document.getElementById('dilemmaTitle');
+
+    function renderDilemmaSelect() {
+        $select.textContent = '';
+        state.dilemmas.forEach(function (d, i) {
+            $select.appendChild(el('option', { value: d.id, text: dilemmaLabel(d, i), selected: d.id === state.current }));
+        });
+    }
+
+    function renderAll() {
+        var d = cur();
+        renderDilemmaSelect();
+        $title.value = d.title;
+        renderOptions();
+        renderCategories();
+        renderResult();
+    }
+
+    // ---------- Rendering: Optionen ----------
+
+    var $optionList = document.getElementById('optionList');
+
+    function renderOptions() {
+        var d = cur();
+        $optionList.textContent = '';
+        d.options.forEach(function (opt, i) {
+            var input = el('input', {
+                type: 'text',
+                value: opt.name,
+                placeholder: 'Option ' + (i + 1),
+                'aria-label': 'Name von Option ' + (i + 1),
+                oninput: function () {
+                    opt.name = input.value;
+                    save();
+                    renderDilemmaSelect();
+                    renderCategories();
+                    renderResult();
+                }
+            });
+            $optionList.appendChild(el('div', { class: 'option-row' }, [
+                el('span', { class: 'option-dot', style: 'background:' + optionColor(i) }),
+                input,
+                el('button', {
+                    type: 'button',
+                    class: 'btn-icon',
+                    title: d.options.length <= 2 ? 'Mindestens zwei Optionen' : 'Option entfernen',
+                    'aria-label': 'Option ' + optionName(d, opt) + ' entfernen',
+                    disabled: d.options.length <= 2,
+                    text: '✕',
+                    onclick: function () { removeOption(opt); }
+                })
+            ]));
+        });
+    }
+
+    function hasRatingsFor(d, pred) {
+        return Object.keys(d.ratings).some(function (catId) {
+            return Object.keys(d.ratings[catId]).some(function (optId) { return pred(catId, optId); });
+        });
+    }
+
+    function removeOption(opt) {
+        var d = cur();
+        if (d.options.length <= 2) return;
+        if (hasRatingsFor(d, function (c, o) { return o === opt.id; }) &&
+            !confirm('„' + optionName(d, opt) + '“ samt ihren Bewertungen entfernen?')) return;
+        d.options.splice(d.options.indexOf(opt), 1);
+        Object.keys(d.ratings).forEach(function (catId) { delete d.ratings[catId][opt.id]; });
+        save();
+        renderAll();
+    }
+
+    document.getElementById('addOptionForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var input = document.getElementById('newOptionName');
+        var d = cur();
+        d.options.push({ id: uid(), name: input.value.trim() });
+        input.value = '';
+        save();
+        renderAll();
+        if (d.categories.length) flashFirstOpen();
+    });
+
+    // ---------- Rendering: Kategorien ----------
+
+    var $categoryList = document.getElementById('categoryList');
+
+    function ratingCell(d, cat, opt, index) {
+        var value = getRating(d, cat.id, opt.id);
+        var row = el('div', { class: 'rating' + (value === null ? ' unset' : ''), 'data-cat': cat.id, 'data-opt': opt.id });
+        var valueEl = el('span', { class: 'rating-value', text: value === null ? '–' : String(value) });
+        var label = optionName(d, opt) + ' bei ' + categoryName(d, cat);
+
+        function commit(v) {
+            setRating(d, cat.id, opt.id, v);
+            save();
+            row.classList.toggle('unset', v === null);
+            valueEl.textContent = v === null ? '–' : String(v);
+            updateCategoryState(cat);
+            renderResult();
+        }
+
+        var control;
+        if (mode === 'select') {
+            control = el('select', {
+                'aria-label': label,
+                onchange: function () { commit(control.value === '' ? null : Number(control.value)); }
+            }, [el('option', { value: '', text: '– offen –' })]);
+            for (var v = 10; v >= 0; v--) {
+                control.appendChild(el('option', {
+                    value: String(v),
+                    text: v + (v === 10 ? ' – super' : v === 5 ? ' – mittel' : v === 0 ? ' – gar nicht' : ''),
+                    selected: value === v
+                }));
+            }
+        } else {
+            control = el('input', {
+                type: 'range', min: '0', max: '10', step: '1',
+                value: String(value === null ? 5 : value),
+                'aria-label': label,
+                'aria-valuetext': value === null ? 'offen' : undefined,
+                oninput: function () { commit(Number(control.value)); },
+                // Ein Klick genau auf die Startposition löst kein input-Event aus –
+                // trotzdem soll das als Bewertung zählen.
+                onchange: function () { commit(Number(control.value)); },
+                onpointerup: function () {
+                    if (getRating(d, cat.id, opt.id) === null) commit(Number(control.value));
+                }
+            });
+        }
+
+        row.appendChild(el('span', { class: 'rating-label' }, [
+            el('span', { class: 'option-dot', style: 'background:' + optionColor(index) }),
+            el('span', { text: optionName(d, opt), title: optionName(d, opt) })
+        ]));
+        row.appendChild(control);
+        row.appendChild(valueEl);
+        return row;
+    }
+
+    function updateCategoryState(cat) {
+        var card = $categoryList.querySelector('.category[data-cat="' + cat.id + '"]');
+        if (!card) return;
+        var d = cur();
+        var incomplete = d.options.some(function (o) { return getRating(d, cat.id, o.id) === null; });
+        card.classList.toggle('incomplete', incomplete);
+    }
+
+    function renderCategories() {
+        var d = cur();
+        var focused = document.activeElement;
+        var focusKey = focused && focused.closest && focused.closest('#categoryList') ? focused.getAttribute('data-focus-key') : null;
+        $categoryList.textContent = '';
+
+        if (!d.categories.length) {
+            $categoryList.appendChild(el('div', { class: 'empty', text: 'Noch keine Kategorien. Was ist dir bei der Entscheidung wichtig? Füge unten die erste hinzu.' }));
+            return;
+        }
+
+        d.categories.forEach(function (cat, ci) {
+            var nameInput = el('input', {
+                type: 'text',
+                value: cat.name,
+                placeholder: 'Kategorie ' + (ci + 1),
+                'aria-label': 'Name von Kategorie ' + (ci + 1),
+                'data-focus-key': 'name-' + cat.id,
+                oninput: function () {
+                    cat.name = nameInput.value;
+                    save();
+                    renderResult();
+                }
+            });
+            var weightSelect = el('select', {
+                'aria-label': 'Gewicht',
+                title: 'Gewicht',
+                onchange: function () {
+                    cat.weight = Number(weightSelect.value);
+                    save();
+                    renderResult();
+                }
+            }, WEIGHTS.map(function (w) {
+                return el('option', { value: String(w.value), text: w.label, selected: w.value === cat.weight });
+            }));
+
+            var card = el('div', { class: 'category', 'data-cat': cat.id }, [
+                el('div', { class: 'category-head' }, [
+                    nameInput,
+                    weightSelect,
+                    el('button', {
+                        type: 'button',
+                        class: 'btn-icon',
+                        title: 'Kategorie entfernen',
+                        'aria-label': 'Kategorie ' + categoryName(d, cat) + ' entfernen',
+                        text: '✕',
+                        onclick: function () { removeCategory(cat); }
+                    })
+                ])
+            ]);
+            d.options.forEach(function (opt, oi) {
+                card.appendChild(ratingCell(d, cat, opt, oi));
+            });
+            if (mode === 'slider') {
+                card.appendChild(el('div', { class: 'scale-legend', 'aria-hidden': 'true' }, [
+                    el('span'),
+                    el('div', {}, [el('span', { text: '0 gar nicht' }), el('span', { text: '5' }), el('span', { text: '10 super' })]),
+                    el('span')
+                ]));
+            }
+            $categoryList.appendChild(card);
+            updateCategoryState(cat);
+        });
+
+        if (focusKey) {
+            var again = $categoryList.querySelector('[data-focus-key="' + focusKey + '"]');
+            if (again) again.focus();
+        }
+    }
+
+    function removeCategory(cat) {
+        var d = cur();
+        if (d.ratings[cat.id] && Object.keys(d.ratings[cat.id]).length &&
+            !confirm('Kategorie „' + categoryName(d, cat) + '“ samt Bewertungen entfernen?')) return;
+        d.categories.splice(d.categories.indexOf(cat), 1);
+        delete d.ratings[cat.id];
+        save();
+        renderCategories();
+        renderResult();
+    }
+
+    document.getElementById('addCategoryForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var input = document.getElementById('newCategoryName');
+        var d = cur();
+        var cat = { id: uid(), name: input.value.trim(), weight: 1 };
+        d.categories.push(cat);
+        input.value = '';
+        save();
+        renderCategories();
+        renderResult();
+        input.focus();
+    });
+
+    // Eingabeart: Regler oder Auswahlliste
+    var modeButtons = document.querySelectorAll('.mode-switch button');
+    function renderModeSwitch() {
+        modeButtons.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === mode ? 'true' : 'false'); });
+    }
+    modeButtons.forEach(function (b) {
+        b.addEventListener('click', function () {
+            mode = b.getAttribute('data-mode');
+            try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* egal */ }
+            renderModeSwitch();
+            renderCategories();
+        });
+    });
+
+    function flashFirstOpen() {
+        var d = cur();
+        var open = openCells(d);
+        if (!open.length) return;
+        var row = $categoryList.querySelector('.rating[data-cat="' + open[0].cat.id + '"][data-opt="' + open[0].opt.id + '"]');
+        if (!row) return;
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.classList.remove('flash');
+        void row.offsetWidth;
+        row.classList.add('flash');
+        var control = row.querySelector('input, select');
+        if (control) control.focus({ preventScroll: true });
+    }
+
+    // ---------- Ergebnis ----------
+
+    var $result = document.getElementById('result');
+
+    function computeScores(d) {
+        var totalWeight = d.categories.reduce(function (s, c) { return s + c.weight; }, 0);
+        return d.options.map(function (opt, i) {
+            var sum = d.categories.reduce(function (s, c) { return s + c.weight * getRating(d, c.id, opt.id); }, 0);
+            return { opt: opt, index: i, score: totalWeight ? sum / totalWeight : 0 };
+        });
+    }
+
+    /** Stärken/Schwächen einer Option: Abstand zum Schnitt der anderen Optionen,
+     *  mit dem Gewicht der Kategorie multipliziert. */
+    function proCon(d, opt) {
+        var items = d.categories.map(function (c) {
+            var own = getRating(d, c.id, opt.id);
+            var others = d.options.filter(function (o) { return o !== opt; });
+            var avg = others.reduce(function (s, o) { return s + getRating(d, c.id, o.id); }, 0) / others.length;
+            return { cat: c, diff: own - avg, weighted: (own - avg) * c.weight };
+        });
+        var pros = items.filter(function (x) { return x.diff > 0; }).sort(function (a, b) { return b.weighted - a.weighted; });
+        var cons = items.filter(function (x) { return x.diff < 0; }).sort(function (a, b) { return a.weighted - b.weighted; });
+        return { pros: pros.slice(0, 4), cons: cons.slice(0, 4) };
+    }
+
+    function heat(v) {
+        // 0 → kaum Farbe, 10 → halbe Akzentstärke; bleibt so in Hell und Dunkel
+        // mit der normalen Textfarbe lesbar.
+        var pct = Math.round(6 + v * 4.2);
+        return 'background: color-mix(in srgb, var(--primary) ' + pct + '%, transparent);';
+    }
+
+    function renderResult() {
+        var d = cur();
+        $result.textContent = '';
+
+        if (!d.categories.length) {
+            $result.appendChild(el('div', { class: 'empty', text: 'Lege Kategorien an und bewerte jede Option darin – dann steht hier, was vorne liegt.' }));
+            return;
+        }
+
+        var total = d.categories.length * d.options.length;
+        var open = openCells(d);
+
+        if (open.length) {
+            var done = total - open.length;
+            var perOpt = d.options.map(function (o) {
+                var n = open.filter(function (x) { return x.opt === o; }).length;
+                return n ? optionName(d, o) + ': ' + n : null;
+            }).filter(Boolean);
+            $result.appendChild(el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done) }, [
+                el('div', { style: 'width:' + (done / total * 100) + '%' })
+            ]));
+            $result.appendChild(el('div', { class: 'open-box' }, [
+                el('div', {}, [
+                    'Noch ', el('strong', { text: open.length + ' von ' + total }),
+                    ' Bewertungen offen (' + perOpt.join(', ') + '). Ein Ergebnis gibt es erst, wenn jede Kategorie für jede Option bewertet ist – sonst wäre der Vergleich schief.'
+                ]),
+                el('button', { type: 'button', class: 'btn btn-primary', text: 'Zur nächsten offenen Bewertung', onclick: flashFirstOpen })
+            ]));
+            return;
+        }
+
+        var scores = computeScores(d);
+        var ranked = scores.slice().sort(function (a, b) { return b.score - a.score; });
+        var best = ranked[0];
+        var tied = ranked.filter(function (s) { return Math.abs(s.score - best.score) < 0.05; });
+
+        var verdict;
+        if (tied.length > 1) {
+            verdict = el('div', { class: 'verdict' }, [
+                'Gleichstand: ' + tied.map(function (s) { return optionName(d, s.opt); }).join(', '),
+                el('small', { text: 'Rechnerisch gleich auf – vielleicht fehlt eine Kategorie, oder das Bauchgefühl entscheidet.' })
+            ]);
+        } else {
+            var gap = best.score - ranked[1].score;
+            verdict = el('div', { class: 'verdict' }, [
+                'Vorne: ' + optionName(d, best.opt),
+                el('small', {
+                    text: fmt(best.score) + ' von 10 Punkten, ' + fmt(gap) + ' vor ' + optionName(d, ranked[1].opt) +
+                        (gap < 0.5 ? ' – knapp, schau dir die Gründe genau an.' : gap < 1.5 ? ' – ein klarer, aber kein riesiger Vorsprung.' : ' – deutlicher Vorsprung.')
+                })
+            ]);
+        }
+        $result.appendChild(verdict);
+
+        var ranking = el('div', { class: 'ranking' });
+        ranked.forEach(function (s, pos) {
+            ranking.appendChild(el('div', { class: 'rank-row' }, [
+                el('span', { class: 'rank-pos', text: (pos + 1) + '.' }),
+                el('span', { class: 'rank-name', text: optionName(d, s.opt), title: optionName(d, s.opt) }),
+                el('div', { class: 'rank-bar' }, [el('div', { style: 'width:' + (s.score * 10) + '%;background:' + optionColor(s.index) })]),
+                el('span', { class: 'rank-score', text: fmt(s.score) })
+            ]));
+        });
+        $result.appendChild(ranking);
+
+        // Pro & Contra je Option
+        var procon = el('div', { class: 'procon' });
+        ranked.forEach(function (s) {
+            var pc = proCon(d, s.opt);
+            function list(items, cls, emptyText) {
+                if (!items.length) return el('div', { class: 'none', style: 'font-size:13px', text: emptyText });
+                return el('ul', {}, items.map(function (x) {
+                    return el('li', { class: cls }, [
+                        el('span', { text: categoryName(d, x.cat) + (x.cat.weight !== 1 ? ' (' + String(x.cat.weight).replace('.', ',') + '×)' : '') }),
+                        el('b', { text: fmtSigned(x.diff) })
+                    ]);
+                }));
+            }
+            procon.appendChild(el('div', { class: 'procon-card' }, [
+                el('h3', {}, [el('span', { class: 'option-dot', style: 'background:' + optionColor(s.index) }), optionName(d, s.opt)]),
+                el('div', { class: 'procon-sub', text: 'Pro' }),
+                list(pc.pros, 'pro', 'Nirgends besser als ' + (d.options.length > 2 ? 'der Schnitt der anderen' : 'die andere Option')),
+                el('div', { class: 'procon-sub', text: 'Contra' }),
+                list(pc.cons, 'con', 'Nirgends schlechter als ' + (d.options.length > 2 ? 'der Schnitt der anderen' : 'die andere Option'))
+            ]));
+        });
+        $result.appendChild(el('p', { class: 'hint', style: 'margin:18px 0 -8px', text: 'Pro und Contra: Punkte mehr bzw. weniger als ' + (d.options.length > 2 ? 'der Schnitt der anderen Optionen' : 'die andere Option') + ' in der Kategorie, sortiert nach Gewicht.' }));
+        $result.appendChild(procon);
+
+        // Übersichtstabelle
+        var head = el('tr', {}, [el('th', { text: 'Kategorie' })].concat(d.options.map(function (o) {
+            return el('th', { text: optionName(d, o), title: optionName(d, o) });
+        })));
+        var body = el('tbody');
+        d.categories.forEach(function (c) {
+            var max = Math.max.apply(null, d.options.map(function (o) { return getRating(d, c.id, o.id); }));
+            body.appendChild(el('tr', {}, [
+                el('td', { class: 'cat' }, [categoryName(d, c), c.weight !== 1 ? el('small', { text: String(c.weight).replace('.', ',') + '×' }) : null])
+            ].concat(d.options.map(function (o) {
+                var v = getRating(d, c.id, o.id);
+                return el('td', { class: v === max ? 'best' : '', style: heat(v), text: String(v) });
+            }))));
+        });
+        var foot = el('tfoot', {}, [el('tr', {}, [el('td', { class: 'cat', text: 'Gewichtet' })].concat(scores.map(function (s) {
+            return el('td', { class: s === best ? 'best' : '', text: fmt(s.score) });
+        })))]);
+        $result.appendChild(el('div', { class: 'matrix-wrap' }, [
+            el('table', { class: 'matrix' }, [el('thead', {}, [head]), body, foot])
+        ]));
+    }
+
+    // ---------- Dilemma verwalten ----------
+
+    $select.addEventListener('change', function () {
+        state.current = $select.value;
+        save();
+        renderAll();
+    });
+
+    $title.addEventListener('input', function () {
+        cur().title = $title.value;
+        save();
+        renderDilemmaSelect();
+    });
+
+    document.getElementById('newDilemma').addEventListener('click', function () {
+        var d = newDilemma();
+        state.dilemmas.push(d);
+        state.current = d.id;
+        save();
+        renderAll();
+        $title.focus();
+    });
+
+    document.getElementById('deleteDilemma').addEventListener('click', function () {
+        var d = cur();
+        var label = dilemmaLabel(d, state.dilemmas.indexOf(d));
+        if (!confirm('Dilemma „' + label + '“ löschen? Das lässt sich nicht rückgängig machen.')) return;
+        state.dilemmas.splice(state.dilemmas.indexOf(d), 1);
+        if (!state.dilemmas.length) state.dilemmas.push(newDilemma());
+        state.current = state.dilemmas[0].id;
+        save();
+        renderAll();
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', function () {
+        var blob = new Blob([JSON.stringify({ app: 'dilemma', version: 1, dilemmas: state.dilemmas }, null, 2)], { type: 'application/json' });
+        var a = el('a', { href: URL.createObjectURL(blob), download: 'dilemma-' + new Date().toISOString().slice(0, 10) + '.json' });
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+
+    var $importFile = document.getElementById('importFile');
+    document.getElementById('importBtn').addEventListener('click', function () { $importFile.click(); });
+    $importFile.addEventListener('change', function () {
+        var file = $importFile.files[0];
+        $importFile.value = '';
+        if (!file) return;
+        file.text().then(function (text) {
+            var data = JSON.parse(text);
+            var list = Array.isArray(data) ? data : Array.isArray(data.dilemmas) ? data.dilemmas : [data];
+            var added = [];
+            list.forEach(function (raw) {
+                var d = sanitizeDilemma(raw);
+                if (!d) return;
+                // Immer als neue Dilemmas hinzufügen, nie bestehende überschreiben.
+                d.id = uid();
+                state.dilemmas.push(d);
+                added.push(d);
+            });
+            if (!added.length) throw new Error('leer');
+            state.current = added[0].id;
+            save();
+            renderAll();
+            alert(added.length === 1 ? '1 Dilemma importiert.' : added.length + ' Dilemmas importiert.');
+        }).catch(function () {
+            alert('Die Datei ließ sich nicht als Dilemma-Export lesen.');
+        });
+    });
+
+    renderModeSwitch();
+    renderAll();
+})();
+</script>
+</body>
+</html>
