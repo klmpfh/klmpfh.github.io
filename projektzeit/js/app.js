@@ -276,6 +276,27 @@
         });
     }
 
+    /** Verwirft die laufende Uhr, ohne einen Eintrag zu speichern. Die Angaben bleiben für den nächsten Start. */
+    function cancelClock() {
+        var idx = findIndex((PZ.running(state) || {}).id);
+        if (idx === -1) return;
+        var removed = state.entries.splice(idx, 1)[0];
+        var nextBefore = clone(state.next);
+        state.next = {
+            kunde: removed.kunde,
+            ort: removed.ort,
+            status: removed.status === 'abgerechnet' ? 'offen' : removed.status,
+            details: removed.details
+        };
+        commit();
+        toast('Abgebrochen – nichts gespeichert.', 'Rückgängig', function () {
+            if (PZ.running(state)) { toast('Es läuft schon eine andere Uhr – Wiederherstellen nicht möglich.'); return; }
+            state.entries.push(removed);
+            state.next = nextBefore;
+            commit();
+        });
+    }
+
     /** Setzt den Beginn der laufenden Uhr (z. B. weil zu spät gestartet). */
     function setRunningStart(t) {
         var r = PZ.running(state);
@@ -1405,6 +1426,7 @@
         $('btnPause').addEventListener('click', function () { if (PZ.pause(state, PZ.now())) commit(); });
         $('btnResume').addEventListener('click', function () { if (PZ.resume(state, PZ.now())) commit(); });
         $('btnStop').addEventListener('click', stopClock);
+        $('btnCancel').addEventListener('click', cancelClock);
 
         $('fKunde').addEventListener('input', function () { setField('kunde', this.value); });
         $('fKunde').addEventListener('change', function () { setField('kunde', this.value.trim()); this.value = this.value.trim(); });

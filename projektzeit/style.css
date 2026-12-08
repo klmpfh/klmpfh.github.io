@@ -378,6 +378,7 @@ header p {
 .timer[data-status="stopped"] #btnPause,
 .timer[data-status="stopped"] #btnResume,
 .timer[data-status="stopped"] #btnStop,
+.timer[data-status="stopped"] #btnCancel,
 .timer[data-status="running"] #btnReset,
 .timer[data-status="paused"] #btnReset,
 .timer[data-status="running"] #btnStart,
