@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Arbeitszeit je Kunde und Projekt live starten, pausieren und stoppen – mit Ort, intern/extern, Export und Homescreen-Start.">
+<title>Projektzeit</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<!-- Installierbar & offline nutzbar (manifest.webmanifest, sw.js). Das Homescreen-Symbol
+     öffnet "./?start&quelle=app" und startet damit die Uhr (abschaltbar unter „Handy“). -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#cc1919">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="../assets/css/reset.css">
+<link rel="stylesheet" href="../assets/css/theme.css">
+<!-- ?v= immer zusammen mit ASSET_VERSION in sw.js ändern. -->
+<link rel="stylesheet" href="style.css?v=1">
+<script src="js/store.js?v=1" defer></script>
+<script src="js/app.js?v=1" defer></script>
+</head>
+<body>
+<script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <header>
+        <h1>Projektzeit</h1>
+        <p>Arbeitszeit je Kunde und Projekt – starten, pausieren, stoppen.</p>
+    </header>
+
+    <!-- ---------- Uhr ---------- -->
+    <section class="panel timer" id="timer" data-status="stopped" aria-labelledby="timerStatus">
+        <div class="clock-block">
+            <div class="timer-status" id="timerStatus">Gestoppt</div>
+            <div class="clock" id="clock" aria-live="off">0:00:00</div>
+            <div class="clock-sub" id="clockSub">Angaben unten eintragen und starten.</div>
+        </div>
+        <div class="timer-actions">
+            <button type="button" class="btn btn-primary btn-big" id="btnStart">▶ Start</button>
+            <button type="button" class="btn btn-secondary btn-big" id="btnPause">⏸ Pause</button>
+            <button type="button" class="btn btn-primary btn-big" id="btnResume">▶ Weiter</button>
+            <button type="button" class="btn btn-danger btn-big" id="btnStop">■ Stopp</button>
+        </div>
+
+        <div class="form-grid">
+            <div class="field wide">
+                <label for="fKunde">Kunde / Projekt</label>
+                <input type="text" id="fKunde" list="kundenListe" autocomplete="off" placeholder="z. B. Müller GmbH – Website">
+                <div class="chips" id="kundeChips"></div>
+            </div>
+            <div class="field">
+                <label for="fOrt">Ort</label>
+                <input type="text" id="fOrt" list="ortListe" autocomplete="off" placeholder="z. B. Zuhause">
+                <div class="chips" id="ortChips"></div>
+            </div>
+            <div class="field">
+                <span class="label" id="fStatusLabel">Abrechnung</span>
+                <div class="seg" id="fStatus" role="radiogroup" aria-labelledby="fStatusLabel">
+                    <button type="button" role="radio" data-status="offen">Offen</button>
+                    <button type="button" role="radio" data-status="vorgesehen">Für Rechnung</button>
+                    <button type="button" role="radio" data-status="intern">Intern</button>
+                </div>
+                <small class="field-hint">Intern = z. B. Buchhaltung, kommt nie in eine Rechnung.</small>
+            </div>
+            <div class="field wide">
+                <label for="fDetails">Details <span class="opt">– was gemacht wurde</span></label>
+                <textarea id="fDetails" rows="3" placeholder="z. B. Startseite überarbeitet, Telefonat mit Frau Meier"></textarea>
+            </div>
+            <div class="field running-only">
+                <label for="fStart">Beginn <span class="opt">– Tag und Uhrzeit</span></label>
+                <input type="datetime-local" id="fStart">
+            </div>
+            <div class="field running-only">
+                <span class="label">Pausen</span>
+                <div class="live-pauses" id="livePauses">keine</div>
+            </div>
+        </div>
+        <p class="hint stopped-only">Die Angaben gelten für den nächsten Start. Läuft die Uhr, ändern sie den laufenden Eintrag.</p>
+    </section>
+
+    <!-- ---------- Übersicht ---------- -->
+    <section class="panel" aria-labelledby="overviewTitle">
+        <h2 class="panel-title" id="overviewTitle">Übersicht</h2>
+        <div class="period-bar">
+            <div class="tabs" role="group" aria-label="Zeitraum">
+                <button type="button" class="tab" data-mode="month">Monat</button>
+                <button type="button" class="tab" data-mode="year">Jahr</button>
+                <button type="button" class="tab" data-mode="all">Alles</button>
+            </div>
+            <div class="period-nav">
+                <button type="button" class="icon-btn" id="prevPeriod" aria-label="Zeitraum zurück">◀</button>
+                <span class="period-label" id="periodLabel"></span>
+                <button type="button" class="icon-btn" id="nextPeriod" aria-label="Zeitraum vor">▶</button>
+            </div>
+        </div>
+        <div class="filter-bar">
+            <label>Status
+                <select id="statusFilter"></select>
+            </label>
+            <label>Kunde / Projekt
+                <select id="kundeFilter"></select>
+            </label>
+        </div>
+
+        <div class="totals" id="totals"></div>
+
+        <figure class="chart viz-root" id="chartFigure">
+            <figcaption>
+                <span class="chart-title" id="chartTitle">Stunden je Tag</span>
+                <span class="legend" id="chartLegend"></span>
+            </figcaption>
+            <div class="chart-area" id="chart"></div>
+            <div class="chart-tip" id="chartTip" hidden></div>
+            <details class="chart-table">
+                <summary>Als Tabelle</summary>
+                <div class="table-scroll"><table class="sum-table" id="chartTable"></table></div>
+            </details>
+        </figure>
+
+        <div class="bulk" id="bulk">
+            <span class="bulk-label">Alle gezeigten Einträge:</span>
+            <button type="button" class="btn btn-ghost btn-small" id="bulkPlan">Offene → für Rechnung vorgesehen</button>
+            <button type="button" class="btn btn-ghost btn-small" id="bulkBill">Vorgesehene → abgerechnet …</button>
+        </div>
+        <div class="breakdowns">
+            <div>
+                <h3>Nach Kunde / Projekt</h3>
+                <table class="sum-table" id="byKunde"></table>
+            </div>
+            <div>
+                <h3>Nach Ort</h3>
+                <table class="sum-table" id="byOrt"></table>
+                <p class="hint">„Tage“ zählt jeden Arbeitstag beim Ort, an dem an diesem Tag am längsten gearbeitet wurde – z. B. für die Homeoffice-Pauschale.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ---------- Einträge ---------- -->
+    <section class="panel" aria-labelledby="entriesTitle">
+        <div class="panel-head">
+            <h2 class="panel-title" id="entriesTitle">Einträge</h2>
+            <button type="button" class="btn btn-ghost btn-small" id="btnAdd">+ Nachtragen</button>
+        </div>
+        <div id="entryList"></div>
+    </section>
+
+    <!-- ---------- Daten & Handy ---------- -->
+    <section class="panel" aria-labelledby="dataTitle">
+        <h2 class="panel-title" id="dataTitle">Daten</h2>
+        <div class="button-row">
+            <button type="button" class="btn btn-ghost" id="btnCsv">CSV für Excel (gezeigte Einträge)</button>
+            <button type="button" class="btn btn-ghost" id="btnJson">Sicherung als JSON (alles)</button>
+            <button type="button" class="btn btn-ghost" id="btnImport">JSON importieren …</button>
+            <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+        <p class="hint">Alles bleibt nur in diesem Browser gespeichert. Die JSON-Sicherung lässt sich hier oder auf einem anderen Gerät wieder einlesen; vorhandene Einträge bleiben, gleiche Einträge werden auf die neuere Fassung gebracht.</p>
+
+        <h2 class="panel-title section-gap">Handy</h2>
+        <div class="settings">
+            <label class="switch">
+                <input type="checkbox" id="sNotify">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Benachrichtigung, solange die Uhr läuft <small>(mit Pause/Stopp)</small></span>
+            </label>
+            <p class="hint" id="notifyHint"></p>
+            <label class="switch">
+                <input type="checkbox" id="sAutostart">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Symbol auf dem Startbildschirm startet die Uhr sofort</span>
+            </label>
+        </div>
+        <details class="howto">
+            <summary>So kommt Projektzeit auf den Startbildschirm</summary>
+            <ul>
+                <li><strong>Android (Chrome):</strong> Menü ⋮ → „Zum Startbildschirm hinzufügen“ bzw. „App installieren“. Langes Drücken auf das Symbol zeigt außerdem Start, Pause, Stopp und „Nur öffnen“.</li>
+                <li><strong>iPhone (Safari):</strong> Teilen-Knopf → „Zum Home-Bildschirm“. Benachrichtigungen gibt es auf dem iPhone nur in der so installierten App (ab iOS 16.4) und ohne Knöpfe.</li>
+                <li>Ein Tipp auf das Symbol öffnet Projektzeit und startet die Uhr mit den zuletzt benutzten Angaben (oder lässt sie nach einer Pause weiterlaufen). Ist die App noch im Hintergrund offen, holt das Symbol sie nur nach vorne – dann einfach „Start“ drücken.</li>
+            </ul>
+            <p class="hint">Startlink mit den Angaben von oben (z. B. als Lesezeichen für einen bestimmten Kunden):</p>
+            <div class="link-row">
+                <input type="text" id="startLink" readonly aria-label="Startlink">
+                <button type="button" class="btn btn-ghost btn-small" id="btnCopyLink">Kopieren</button>
+            </div>
+        </details>
+    </section>
+</div>
+
+<datalist id="kundenListe"></datalist>
+<datalist id="ortListe"></datalist>
+
+<!-- ---------- Eintrag bearbeiten / nachtragen ---------- -->
+<dialog id="entryDialog" aria-labelledby="dialogTitle">
+    <form id="entryForm" novalidate>
+        <h2 id="dialogTitle">Eintrag bearbeiten</h2>
+        <div class="form-grid">
+            <div class="field wide">
+                <label for="dKunde">Kunde / Projekt</label>
+                <input type="text" id="dKunde" list="kundenListe" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="dOrt">Ort</label>
+                <input type="text" id="dOrt" list="ortListe" autocomplete="off">
+            </div>
+            <div class="field wide">
+                <span class="label" id="dStatusLabel">Abrechnung</span>
+                <div class="seg" id="dStatus" role="radiogroup" aria-labelledby="dStatusLabel">
+                    <button type="button" role="radio" data-status="offen">Offen</button>
+                    <button type="button" role="radio" data-status="vorgesehen">Für Rechnung vorgesehen</button>
+                    <button type="button" role="radio" data-status="abgerechnet">Abgerechnet</button>
+                    <button type="button" role="radio" data-status="intern">Intern</button>
+                </div>
+            </div>
+            <div class="field wide" id="dRechnungField">
+                <label for="dRechnung">Rechnung <span class="opt">– Nummer oder Notiz, optional</span></label>
+                <input type="text" id="dRechnung" autocomplete="off" placeholder="z. B. RE-2026-014">
+            </div>
+            <div class="field wide">
+                <label for="dDetails">Details</label>
+                <textarea id="dDetails" rows="3"></textarea>
+            </div>
+            <div class="field">
+                <label for="dStart">Beginn</label>
+                <input type="datetime-local" id="dStart" required>
+            </div>
+            <div class="field">
+                <label for="dEnd">Ende <span class="opt" id="dEndOpt"></span></label>
+                <input type="datetime-local" id="dEnd">
+            </div>
+            <div class="field wide">
+                <span class="label">Pausen <span class="opt">– Uhrzeit von/bis, gehören zum Tag des Beginns (bzw. danach)</span></span>
+                <div id="dPauses"></div>
+                <button type="button" class="btn btn-ghost btn-small" id="dAddPause">+ Pause</button>
+            </div>
+        </div>
+        <p class="dialog-net" id="dNet"></p>
+        <div class="history" id="dHistory"></div>
+        <p class="form-error" id="dError" role="alert"></p>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-danger-ghost" id="dDelete">Löschen</button>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" id="dCancel">Abbrechen</button>
+            <button type="submit" class="btn btn-primary">Speichern</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- ---------- Sammel-Abrechnung ---------- -->
+<dialog id="billDialog" aria-labelledby="billTitle">
+    <form id="billForm" novalidate>
+        <h2 id="billTitle">Als abgerechnet markieren</h2>
+        <p id="billText"></p>
+        <div class="field">
+            <label for="billNumber">Rechnung <span class="opt">– Nummer oder Notiz, optional</span></label>
+            <input type="text" id="billNumber" autocomplete="off" placeholder="z. B. RE-2026-014">
+        </div>
+        <div class="dialog-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" id="billCancel">Abbrechen</button>
+            <button type="submit" class="btn btn-primary">Abgerechnet</button>
+        </div>
+    </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden>
+    <span id="toastText"></span>
+    <button type="button" id="toastAction" hidden></button>
+</div>
+</body>
+</html>

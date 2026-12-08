@@ -1,0 +1,23 @@
+{
+    "name": "Projektzeit – Arbeitszeit je Kunde",
+    "short_name": "Projektzeit",
+    "description": "Arbeitszeit je Kunde und Projekt live starten, pausieren und stoppen.",
+    "id": "./",
+    "start_url": "./?start&quelle=app",
+    "scope": "./",
+    "display": "standalone",
+    "lang": "de",
+    "background_color": "#f4f4f5",
+    "theme_color": "#cc1919",
+    "icons": [
+        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ],
+    "shortcuts": [
+        { "name": "Uhr starten", "short_name": "Start", "url": "./?start", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+        { "name": "Pause", "short_name": "Pause", "url": "./?pause", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+        { "name": "Uhr stoppen", "short_name": "Stopp", "url": "./?stopp", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+        { "name": "Nur öffnen", "short_name": "Öffnen", "url": "./", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    ]
+}

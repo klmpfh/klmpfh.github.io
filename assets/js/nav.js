@@ -81,6 +81,7 @@
         { key: 'knallbum',      href: 'knallbum/',      label: 'Knall Bumm',         letter: 'k' },
         { key: 'kwidt',         href: 'kwidt/',         label: 'Kwidt',              letter: 'k' },
         { key: 'laserfeelings', href: 'laserfeelings/', label: 'Laser & Feelings',   letter: 'l' },
+        { key: 'projektzeit',   href: 'projektzeit/',   label: 'Projektzeit',        letter: 'p' },
         { key: 'sport',         href: 'sport/',         label: 'Sport',              letter: 's' },
         { key: 'wohnung',       href: 'wohnung/',       label: 'Wohnung',            letter: 'w' },
         { key: 'zauberkloppen', href: 'zauberkloppen/', label: 'Zaubern & Kloppen',  letter: 'z' },

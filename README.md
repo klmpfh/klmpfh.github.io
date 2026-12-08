@@ -105,6 +105,18 @@ relativ, über die eigene `src`-Angabe.
   Entfernungen zu den Orten und zur nächsten U-/S-Bahn stehen je Wohnung und im Vergleich. Karte der Wohnungen und wichtigen Orte auf der Übersicht (`js/map.js`, Leaflet in `vendor/`, Kacheln von tile.openstreetmap.de):
   lädt erst nach Zustimmung, weil die Adressen zum Finden an Photon (photon.komoot.io, `js/geo.js`, höchstens eine Anfrage pro Sekunde) gehen. Jede Adresse wird nur einmal gesucht, die Koordinaten stehen danach bei der Wohnung bzw. beim Ort (`geo`, auch im Abgleich und Export).
   Beträge tragen ihre Bezugsgröße: „für alle“ (ganze Wohnung) oder „für <Name>“ (was nach den Beiträgen der anderen bei der Person „Ich“ bleibt).
+- `/projektzeit/` – Projektzeit: Arbeitszeit je Kunde/Projekt live starten, pausieren und stoppen (mehrere Pausen je Eintrag).
+  Je Eintrag Kunde/Projekt, Details, Ort (z. B. Zuhause – für die Steuer), Beginn und Ende mit Tag und Uhrzeit. Abrechnungsstatus
+  mit Verlauf (jede Änderung mit Zeitpunkt): Intern (nie in eine Rechnung, z. B. Buchhaltung), Offen, Für Rechnung vorgesehen,
+  Abgerechnet (optional mit Rechnungsnummer; danach erledigt und standardmäßig ausgeblendet). Übersicht je Monat/Jahr/alles mit
+  Status- und Kundenfilter, gestapeltem Säulendiagramm Stunden je Tag/Monat nach Status (Tooltip, Tabellenansicht), Summen je Kunde
+  und je Ort samt Arbeitstagen je Ort (Ort mit der meisten Zeit am Tag, z. B. für die Homeoffice-Pauschale) und Sammel-Aktionen
+  für die gezeigten Einträge (offen → vorgesehen, vorgesehen → abgerechnet). Einträge nachtragen/bearbeiten im Dialog. Daten im
+  localStorage, CSV-Export der gezeigten Einträge für Excel, JSON-Sicherung und -Import (fügt hinzu, gleiche id: neuere Fassung gewinnt).
+  Installierbar (manifest.webmanifest, sw.js wie in Sport): Das Homescreen-Symbol öffnet `?start&quelle=app` und startet die Uhr
+  (abschaltbar), Shortcuts für Start/Pause/Stopp, Startlink je Kunde. Optional eine stehende Benachrichtigung, solange die Uhr läuft,
+  mit Pause/Weiter/Stopp: Der Service Worker legt den Befehl mit Uhrzeit in IndexedDB ab, die Seite übernimmt ihn beim nächsten
+  Öffnen. `js/store.js` Datenmodell und Rechnen, `js/app.js` Oberfläche.
 - `/zauberkloppen/` – Szenario-Generator für Fantasy-Rollenspiele.
 - `/zeitfresser/` – Zeitfresser: Wochenanalyse, wohin die Zeit geht. Themen mit Wert pro Woche oder pro Tag
   an gewählten Wochentagen, darunter eine Ebene Unterpunkte; nicht zugeordnete Zeit wird schraffiert gezeigt,
