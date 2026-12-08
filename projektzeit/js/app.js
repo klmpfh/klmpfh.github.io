@@ -115,6 +115,7 @@
         setVal($('fDetails'), t.details);
         setSeg($('fStatus'), t.status);
         $('btnReset').disabled = !r && nextIsEmpty();
+        renderTimerSummary();
 
         if (r) {
             setVal($('fStart'), PZ.toLocalInput(PZ.ms(r.start)));
@@ -158,6 +159,11 @@
             $('clockSub').textContent = sum ? 'Heute bisher ' + PZ.fmtDur(sum) + ' h.' : 'Angaben unten eintragen und starten.';
             document.title = 'Projektzeit';
         }
+    }
+
+    function renderTimerSummary() {
+        var t = target();
+        $('timerSummary').textContent = [t.kunde || 'ohne Kunde', t.ort, PZ.STATUS_SHORT[t.status]].filter(Boolean).join(' · ');
     }
 
     function setSeg(group, value) {
@@ -233,6 +239,7 @@
         persist();
         scheduleRender();
         $('btnReset').disabled = !r && nextIsEmpty();
+        renderTimerSummary();
         if (field !== 'details') renderChips();
     }
 
@@ -375,6 +382,8 @@
 
         var entries = visibleEntries();
         var sum = PZ.summarize(entries, now);
+        $('overviewSummary').textContent = periodText() + ' · ' + PZ.fmtDur(sum.total) + ' h';
+        $('entriesSummary').textContent = entries.length + (entries.length === 1 ? ' Eintrag' : ' Einträge');
         renderTotals(sum);
         renderChart(entries, now);
         renderByKunde(sum);
@@ -886,6 +895,7 @@
         updateRechnungField();
         updateDialogNet();
         $('entryDialog').showModal();
+        $('dialogTitle').focus();
     }
 
     function renderHistory(e) {
@@ -1282,7 +1292,41 @@
         renderNotifyHint();
     }
 
+    /* ---------- Einklappbare Kacheln ---------- */
+
+    var UI_KEY = 'projektzeit-ui';
+    var ui = (function () {
+        try {
+            var u = JSON.parse(localStorage.getItem(UI_KEY));
+            if (u && typeof u === 'object') { u.collapsed = u.collapsed || {}; return u; }
+        } catch (e) { /* leer starten */ }
+        return { collapsed: {} };
+    })();
+
+    function applyCollapse(btn) {
+        var name = btn.dataset.panel;
+        var collapsed = !!ui.collapsed[name];
+        btn.setAttribute('aria-expanded', String(!collapsed));
+        $(btn.getAttribute('aria-controls')).hidden = collapsed;
+        btn.closest('.panel').classList.toggle('is-collapsed', collapsed);
+    }
+
+    function initCollapse() {
+        Array.prototype.forEach.call(document.querySelectorAll('.collapse-toggle'), function (btn) {
+            applyCollapse(btn);
+            btn.addEventListener('click', function () {
+                var name = btn.dataset.panel;
+                ui.collapsed[name] = !ui.collapsed[name];
+                try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* dann nur bis zum Neuladen */ }
+                applyCollapse(btn);
+                // Diagramm braucht die echte Breite – war es zu, jetzt neu zeichnen
+                if (name === 'overview' && !ui.collapsed[name]) renderChart(visibleEntries(), PZ.now());
+            });
+        });
+    }
+
     function init() {
+        initCollapse();
         // Filter-Auswahl Status
         PZ.STATUS_FILTERS.forEach(function (f) { $('statusFilter').appendChild(new Option(f.label, f.value)); });
         $('statusFilter').value = view.statusFilter;

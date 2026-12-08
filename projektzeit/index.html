@@ -14,9 +14,9 @@
 <link rel="stylesheet" href="../assets/css/reset.css">
 <link rel="stylesheet" href="../assets/css/theme.css">
 <!-- ?v= immer zusammen mit ASSET_VERSION in sw.js ändern. -->
-<link rel="stylesheet" href="style.css?v=2">
-<script src="js/store.js?v=2" defer></script>
-<script src="js/app.js?v=2" defer></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script src="js/store.js?v=3" defer></script>
+<script src="js/app.js?v=3" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
@@ -52,6 +52,8 @@
             <button type="button" class="btn btn-danger btn-big" id="btnStop">■ Stopp</button>
         </div>
 
+        <h2 class="panel-title timer-toggle"><button type="button" class="collapse-toggle" data-panel="timer" aria-expanded="true" aria-controls="timerBody"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Angaben</span><span class="collapse-summary" id="timerSummary"></span></button></h2>
+        <div class="panel-body" id="timerBody">
         <div class="form-grid">
             <div class="field wide">
                 <label for="fKunde">Kunde / Projekt</label>
@@ -82,11 +84,13 @@
             </div>
         </div>
         <p class="hint stopped-only">Die Angaben gelten für den nächsten Start. Läuft die Uhr, ändern sie den laufenden Eintrag.</p>
+        </div>
     </section>
 
     <!-- ---------- Übersicht ---------- -->
     <section class="panel" aria-labelledby="overviewTitle">
-        <h2 class="panel-title" id="overviewTitle">Übersicht</h2>
+        <h2 class="panel-title"><button type="button" class="collapse-toggle" data-panel="overview" aria-expanded="true" aria-controls="overviewBody" id="overviewTitle"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Übersicht</span><span class="collapse-summary" id="overviewSummary"></span></button></h2>
+        <div class="panel-body" id="overviewBody">
         <div class="period-bar">
             <div class="tabs" role="group" aria-label="Zeitraum">
                 <button type="button" class="tab" data-mode="month">Monat</button>
@@ -139,20 +143,24 @@
                 <p class="hint">„Tage“ zählt jeden Arbeitstag beim Ort, an dem an diesem Tag am längsten gearbeitet wurde – z. B. für die Homeoffice-Pauschale.</p>
             </div>
         </div>
+        </div>
     </section>
 
     <!-- ---------- Einträge ---------- -->
     <section class="panel" aria-labelledby="entriesTitle">
         <div class="panel-head">
-            <h2 class="panel-title" id="entriesTitle">Einträge</h2>
+            <h2 class="panel-title"><button type="button" class="collapse-toggle" data-panel="entries" aria-expanded="true" aria-controls="entriesBody" id="entriesTitle"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Einträge</span><span class="collapse-summary" id="entriesSummary"></span></button></h2>
             <button type="button" class="btn btn-ghost btn-small" id="btnAdd">+ Nachtragen</button>
         </div>
-        <div id="entryList"></div>
+        <div class="panel-body" id="entriesBody">
+            <div id="entryList"></div>
+        </div>
     </section>
 
     <!-- ---------- Daten & Handy ---------- -->
     <section class="panel" aria-labelledby="dataTitle">
-        <h2 class="panel-title" id="dataTitle">Daten</h2>
+        <h2 class="panel-title"><button type="button" class="collapse-toggle" data-panel="data" aria-expanded="true" aria-controls="dataBody" id="dataTitle"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Daten &amp; Handy</span><span class="collapse-summary" id="dataSummary"></span></button></h2>
+        <div class="panel-body" id="dataBody">
         <div class="button-row">
             <button type="button" class="btn btn-ghost" id="btnCsv">CSV für Excel (gezeigte Einträge)</button>
             <button type="button" class="btn btn-ghost" id="btnJson">Sicherung als JSON (alles)</button>
@@ -188,6 +196,7 @@
                 <button type="button" class="btn btn-ghost btn-small" id="btnCopyLink">Kopieren</button>
             </div>
         </details>
+        </div>
     </section>
 </div>
 
@@ -197,7 +206,7 @@
 <!-- ---------- Eintrag bearbeiten / nachtragen ---------- -->
 <dialog id="entryDialog" aria-labelledby="dialogTitle">
     <form id="entryForm" novalidate>
-        <h2 id="dialogTitle">Eintrag bearbeiten</h2>
+        <h2 id="dialogTitle" tabindex="-1" autofocus>Eintrag bearbeiten</h2>
         <div class="form-grid">
             <div class="field wide">
                 <label for="dKunde">Kunde / Projekt</label>

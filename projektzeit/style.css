@@ -78,6 +78,96 @@ header p {
 
 .panel-head .panel-title {
     margin-bottom: 0;
+    flex: 1;
+    min-width: 0;
+}
+
+/* ---------- Einklappbare Kacheln (Zustand in localStorage "projektzeit-ui") ---------- */
+
+.collapse-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    background: none;
+    border: none;
+    padding: 4px 0;
+    margin: -4px 0;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.collapse-toggle:hover {
+    color: var(--primary-strong);
+}
+
+.collapse-toggle:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+.chev {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 0.15s;
+    margin: 0 2px;
+}
+
+.collapse-toggle[aria-expanded="false"] .chev {
+    transform: rotate(-45deg);
+}
+
+.collapse-label {
+    flex: none;
+}
+
+.collapse-summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+
+.collapse-toggle[aria-expanded="true"] .collapse-summary {
+    display: none;
+}
+
+.panel-body[hidden] {
+    display: none;
+}
+
+.panel.is-collapsed > .panel-title,
+.panel.is-collapsed > .panel-head {
+    margin-bottom: 0;
+}
+
+/* Uhr: nur die Angaben klappen ein, Uhr und Knöpfe bleiben */
+.timer-toggle {
+    border-top: 1px solid var(--border-color);
+    padding-top: 14px;
+}
+
+.timer.is-collapsed .timer-toggle {
+    margin-bottom: 0;
+}
+
+#dialogTitle:focus {
+    outline: none;
 }
 
 .section-gap {
@@ -275,7 +365,7 @@ header p {
     display: flex;
     justify-content: center;
     gap: 10px;
-    margin: 18px 0 22px;
+    margin: 18px 0 20px;
 }
 
 .btn-big {

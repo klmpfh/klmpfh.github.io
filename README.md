@@ -108,7 +108,8 @@ relativ, über die eigene `src`-Angabe.
 - `/projektzeit/` – Projektzeit: Arbeitszeit je Kunde/Projekt live starten, pausieren und stoppen (mehrere Pausen je Eintrag).
   Je Eintrag Kunde/Projekt, Details, Ort (z. B. Zuhause – für die Steuer), Beginn und Ende mit Tag und Uhrzeit. Bei laufender Uhr
   lässt sich der Beginn direkt unter der Uhr ändern (Feld oder −5/−15/−30/−60 Min, Hinweis bei Überschneidung); bei stehender Uhr
-  leert „Reset“ die Angaben für den nächsten Start (Ort wieder „Zuhause“, mit Rückgängig). Abrechnungsstatus
+  leert „Reset“ die Angaben für den nächsten Start (Ort wieder „Zuhause“, mit Rückgängig). Die Kacheln lassen sich einklappen
+  (bei der Uhr nur die Angaben; Zustand in localStorage „projektzeit-ui“), zugeklappt mit kurzer Zusammenfassung. Abrechnungsstatus
   mit Verlauf (jede Änderung mit Zeitpunkt): Intern (nie in eine Rechnung, z. B. Buchhaltung), Offen, Für Rechnung vorgesehen,
   Abgerechnet (optional mit Rechnungsnummer; danach erledigt und standardmäßig ausgeblendet). Übersicht je Monat/Jahr/alles mit
   Status- und Kundenfilter, gestapeltem Säulendiagramm Stunden je Tag/Monat nach Status (Tooltip, Tabellenansicht), Summen je Kunde
