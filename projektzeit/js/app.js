@@ -17,7 +17,10 @@
     var $ = function (id) { return document.getElementById(id); };
 
     var state = PZ.load();
-    var view = { mode: 'month', anchor: Date.now(), statusFilter: 'aktiv', kunde: '', listLimit: 200 };
+    // Zwei unabhängige Filter: Übersicht (Auswertung) und Liste „Einträge“
+    // (Zeilen, Sammel-Aktionen, CSV). Nicht gespeichert – starten immer beim aktuellen Monat.
+    var view = { mode: 'month', anchor: Date.now(), statusFilter: 'aktiv', kunde: '' };
+    var lview = { mode: 'month', anchor: Date.now(), statusFilter: 'aktiv', kunde: '', query: '', listLimit: 200 };
     var swReg = null;
     var lastNotifyKey = '';
     var renderTimerId = null;
@@ -354,22 +357,37 @@
      * Übersicht
      * ===================================================================== */
 
-    function currentRange() {
-        return PZ.periodRange(view.mode, view.anchor);
+    function currentRange(v) {
+        v = v || view;
+        return PZ.periodRange(v.mode, v.anchor);
     }
 
-    function visibleEntries() {
-        return PZ.filterEntries(state.entries, currentRange(), view.statusFilter, view.kunde);
+    /** Einträge nach Filter v (Standard: Übersicht); bei der Liste zusätzlich die Suche. */
+    function visibleEntries(v) {
+        v = v || view;
+        var list = PZ.filterEntries(state.entries, currentRange(v), v.statusFilter, v.kunde);
+        var q = (v.query || '').trim().toLowerCase();
+        if (!q) return list;
+        return list.filter(function (e) {
+            return [PZ.label(e), e.details, e.ort, e.rechnung].join('\n').toLowerCase().indexOf(q) !== -1;
+        });
     }
 
-    function periodText() {
-        var d = new Date(view.anchor);
-        if (view.mode === 'month') return d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-        if (view.mode === 'year') return String(d.getFullYear());
+    function periodText(v) {
+        v = v || view;
+        var d = new Date(v.anchor);
+        if (v.mode === 'month') return d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+        if (v.mode === 'year') return String(d.getFullYear());
         return 'Alle Einträge';
     }
 
+    /** Übersicht und Liste neu zeichnen. */
     function renderOverview() {
+        renderStats();
+        renderEntries();
+    }
+
+    function renderStats() {
         var now = PZ.now();
         Array.prototype.forEach.call(document.querySelectorAll('.tab[data-mode]'), function (b) {
             b.setAttribute('aria-pressed', String(b.dataset.mode === view.mode));
@@ -377,23 +395,39 @@
         $('periodLabel').textContent = periodText();
         $('prevPeriod').disabled = $('nextPeriod').disabled = view.mode === 'all';
 
-        renderKundeFilter();
+        renderKundeFilter($('kundeFilter'), view);
         renderDatalists();
 
         var entries = visibleEntries();
         var sum = PZ.summarize(entries, now);
         $('overviewSummary').textContent = periodText() + ' · ' + PZ.fmtDur(sum.total) + ' h';
-        $('entriesSummary').textContent = entries.length + (entries.length === 1 ? ' Eintrag' : ' Einträge');
         renderTotals(sum);
         renderChart(entries, now);
         renderByKunde(sum);
         renderByOrt(sum);
+    }
+
+    function renderEntries() {
+        var now = PZ.now();
+        Array.prototype.forEach.call(document.querySelectorAll('.tab[data-list-mode]'), function (b) {
+            b.setAttribute('aria-pressed', String(b.dataset.listMode === lview.mode));
+        });
+        $('listPeriodLabel').textContent = periodText(lview);
+        $('listPrev').disabled = $('listNext').disabled = lview.mode === 'all';
+        renderKundeFilter($('listKundeFilter'), lview);
+
+        var entries = visibleEntries(lview);
+        var total = 0;
+        entries.forEach(function (e) { total += PZ.netMs(e, now); });
+        var count = entries.length + (entries.length === 1 ? ' Eintrag' : ' Einträge');
+        $('entriesSummary').textContent = count;
+        $('listCount').textContent = count + ' · ' + PZ.fmtDur(total) + ' h';
+        $('btnCsvList').disabled = !entries.length;
         renderBulk(entries, now);
         renderList(entries, now);
     }
 
-    function renderKundeFilter() {
-        var sel = $('kundeFilter');
+    function renderKundeFilter(sel, v) {
         var labels = [];
         var seen = {};
         state.entries.slice().sort(function (a, b) { return PZ.ms(b.start) - PZ.ms(a.start); }).forEach(function (e) {
@@ -401,7 +435,7 @@
             if (!seen[l]) { seen[l] = true; labels.push(l); }
         });
         labels.sort(function (a, b) { return a.localeCompare(b, 'de'); });
-        if (view.kunde && !seen[view.kunde]) labels.unshift(view.kunde);
+        if (v.kunde && !seen[v.kunde]) labels.unshift(v.kunde);
         var key = labels.join('\u0001');
         if (sel.dataset.key !== key) {
             sel.textContent = '';
@@ -409,7 +443,7 @@
             labels.forEach(function (l) { sel.appendChild(new Option(l, l)); });
             sel.dataset.key = key;
         }
-        sel.value = view.kunde;
+        sel.value = v.kunde;
     }
 
     function renderDatalists() {
@@ -747,7 +781,7 @@
     }
 
     function bulkPlan() {
-        var list = visibleEntries().filter(function (e) { return e.status === 'offen'; });
+        var list = visibleEntries(lview).filter(function (e) { return e.status === 'offen'; });
         if (!list.length) return;
         var snap = snapshotStatus(list);
         var t = PZ.now();
@@ -757,7 +791,7 @@
     }
 
     function bulkBillOpen() {
-        var list = visibleEntries().filter(function (e) { return e.status === 'vorgesehen'; });
+        var list = visibleEntries(lview).filter(function (e) { return e.status === 'vorgesehen'; });
         if (!list.length) return;
         var now = PZ.now();
         var ms = 0, kunden = {};
@@ -765,7 +799,7 @@
         var names = Object.keys(kunden);
         bulkPending = list.map(function (e) { return e.id; });
         var text = list.length + (list.length === 1 ? ' Eintrag' : ' Einträge') + ' mit zusammen ' + PZ.fmtDur(ms) + ' h (' + PZ.fmtHours(ms) + ' h) ' +
-            (names.length === 1 ? 'für ' + names[0] : 'für ' + names.length + ' verschiedene Kunden – zum Abrechnen einzelner Kunden oben unter „Kunde / Projekt“ filtern') +
+            (names.length === 1 ? 'für ' + names[0] : 'für ' + names.length + ' verschiedene Kunden – zum Abrechnen einzelner Kunden die Liste unter „Kunde / Projekt“ filtern') +
             '. Danach sind sie erledigt und erscheinen nur noch mit dem Statusfilter „Nur abgerechnet“ oder „Alle“.';
         $('billText').textContent = text;
         $('billNumber').value = '';
@@ -793,13 +827,15 @@
         var box = $('entryList');
         box.textContent = '';
         if (!entries.length) {
-            var msg = view.statusFilter === 'aktiv' && state.entries.length
-                ? 'Keine offenen Einträge in diesem Zeitraum. Abgerechnetes zeigt der Statusfilter „Nur abgerechnet“ oder „Alle“.'
-                : 'Keine Einträge im gewählten Zeitraum.';
+            var msg = lview.query.trim()
+                ? 'Keine Einträge zur Suche „' + lview.query.trim() + '“ in diesem Zeitraum.'
+                : lview.statusFilter === 'aktiv' && state.entries.length
+                    ? 'Keine offenen Einträge in diesem Zeitraum. Abgerechnetes zeigt der Statusfilter „Nur abgerechnet“ oder „Alle“.'
+                    : 'Keine Einträge im gewählten Zeitraum.';
             box.appendChild(el('p', 'list-empty', msg));
             return;
         }
-        var shown = entries.slice(0, view.listLimit);
+        var shown = entries.slice(0, lview.listLimit);
         var groups = [];
         var byDay = {};
         shown.forEach(function (e) {
@@ -821,7 +857,7 @@
             var more = el('button', 'btn btn-ghost btn-small', 'Weitere ' + Math.min(200, entries.length - shown.length) + ' anzeigen');
             more.type = 'button';
             more.style.marginTop = '12px';
-            more.addEventListener('click', function () { view.listLimit += 200; renderOverview(); });
+            more.addEventListener('click', function () { lview.listLimit += 200; renderEntries(); });
             box.appendChild(more);
         }
     }
@@ -1082,11 +1118,11 @@
     }
 
     function exportCsv() {
-        var entries = visibleEntries();
-        if (!entries.length) { toast('Keine Einträge in der aktuellen Auswahl.'); return; }
-        var d = new Date(view.anchor);
-        var period = view.mode === 'month' ? d.getFullYear() + '-' + PZ.pad(d.getMonth() + 1) : view.mode === 'year' ? String(d.getFullYear()) : 'alle';
-        var name = 'projektzeit-' + period + (view.kunde ? '-' + slug(view.kunde) : '') + (view.statusFilter !== 'alle' ? '-' + view.statusFilter : '') + '.csv';
+        var entries = visibleEntries(lview);
+        if (!entries.length) { toast('Keine Einträge in der Liste „Einträge“.'); return; }
+        var d = new Date(lview.anchor);
+        var period = lview.mode === 'month' ? d.getFullYear() + '-' + PZ.pad(d.getMonth() + 1) : lview.mode === 'year' ? String(d.getFullYear()) : 'alle';
+        var name = 'projektzeit-' + period + (lview.kunde ? '-' + slug(lview.kunde) : '') + (lview.statusFilter !== 'alle' ? '-' + lview.statusFilter : '') + '.csv';
         download(name, PZ.exportCsv(entries, PZ.now()), 'text/csv;charset=utf-8');
     }
 
@@ -1330,6 +1366,8 @@
         // Filter-Auswahl Status
         PZ.STATUS_FILTERS.forEach(function (f) { $('statusFilter').appendChild(new Option(f.label, f.value)); });
         $('statusFilter').value = view.statusFilter;
+        PZ.STATUS_FILTERS.forEach(function (f) { $('listStatusFilter').appendChild(new Option(f.label, f.value)); });
+        $('listStatusFilter').value = lview.statusFilter;
 
         // Uhr
         $('btnStart').addEventListener('click', startClock);
@@ -1369,25 +1407,37 @@
         $('btnReset').addEventListener('click', resetFields);
 
         // Übersicht
-        Array.prototype.forEach.call(document.querySelectorAll('.tab[data-mode]'), function (b) {
-            b.addEventListener('click', function () {
-                view.mode = b.dataset.mode;
-                view.listLimit = 200;
-                renderOverview();
+        /** Zeitraum-Knöpfe, ◀ ▶ und Filter für einen der beiden Filter verdrahten. */
+        function wireFilter(v, ids, render) {
+            Array.prototype.forEach.call(document.querySelectorAll(ids.tabs), function (b) {
+                b.addEventListener('click', function () {
+                    v.mode = b.dataset.mode || b.dataset.listMode;
+                    v.listLimit = 200;
+                    render();
+                });
             });
-        });
-        function shift(dir) {
-            var d = new Date(view.anchor);
-            view.anchor = view.mode === 'month' ? new Date(d.getFullYear(), d.getMonth() + dir, 1).getTime() : new Date(d.getFullYear() + dir, 0, 1).getTime();
-            view.listLimit = 200;
-            renderOverview();
+            function shift(dir) {
+                var d = new Date(v.anchor);
+                v.anchor = v.mode === 'month' ? new Date(d.getFullYear(), d.getMonth() + dir, 1).getTime() : new Date(d.getFullYear() + dir, 0, 1).getTime();
+                v.listLimit = 200;
+                render();
+            }
+            $(ids.prev).addEventListener('click', function () { shift(-1); });
+            $(ids.next).addEventListener('click', function () { shift(1); });
+            $(ids.label).title = 'Doppelklick: zurück zu heute';
+            $(ids.label).addEventListener('dblclick', function () { v.anchor = Date.now(); render(); });
+            $(ids.status).addEventListener('change', function () { v.statusFilter = this.value; v.listLimit = 200; render(); });
+            $(ids.kunde).addEventListener('change', function () { v.kunde = this.value; v.listLimit = 200; render(); });
         }
-        $('prevPeriod').addEventListener('click', function () { shift(-1); });
-        $('nextPeriod').addEventListener('click', function () { shift(1); });
-        $('periodLabel').title = 'Doppelklick: zurück zu heute';
-        $('periodLabel').addEventListener('dblclick', function () { view.anchor = Date.now(); renderOverview(); });
-        $('statusFilter').addEventListener('change', function () { view.statusFilter = this.value; view.listLimit = 200; renderOverview(); });
-        $('kundeFilter').addEventListener('change', function () { view.kunde = this.value; view.listLimit = 200; renderOverview(); });
+        wireFilter(view, { tabs: '.tab[data-mode]', prev: 'prevPeriod', next: 'nextPeriod', label: 'periodLabel', status: 'statusFilter', kunde: 'kundeFilter' }, renderStats);
+        wireFilter(lview, { tabs: '.tab[data-list-mode]', prev: 'listPrev', next: 'listNext', label: 'listPeriodLabel', status: 'listStatusFilter', kunde: 'listKundeFilter' }, renderEntries);
+        var searchTimer = null;
+        $('listSearch').addEventListener('input', function () {
+            var value = this.value;
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function () { lview.query = value; lview.listLimit = 200; renderEntries(); }, 200);
+        });
+        $('btnCsvList').addEventListener('click', exportCsv);
         $('chart').addEventListener('pointerleave', hideTip);
 
         $('bulkPlan').addEventListener('click', bulkPlan);

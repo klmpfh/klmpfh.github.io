@@ -14,9 +14,9 @@
 <link rel="stylesheet" href="../assets/css/reset.css">
 <link rel="stylesheet" href="../assets/css/theme.css">
 <!-- ?v= immer zusammen mit ASSET_VERSION in sw.js ändern. -->
-<link rel="stylesheet" href="style.css?v=3">
-<script src="js/store.js?v=3" defer></script>
-<script src="js/app.js?v=3" defer></script>
+<link rel="stylesheet" href="style.css?v=4">
+<script src="js/store.js?v=4" defer></script>
+<script src="js/app.js?v=4" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
@@ -127,11 +127,6 @@
             </details>
         </figure>
 
-        <div class="bulk" id="bulk">
-            <span class="bulk-label">Alle gezeigten Einträge:</span>
-            <button type="button" class="btn btn-ghost btn-small" id="bulkPlan">Offene → für Rechnung vorgesehen</button>
-            <button type="button" class="btn btn-ghost btn-small" id="bulkBill">Vorgesehene → abgerechnet …</button>
-        </div>
         <div class="breakdowns">
             <div>
                 <h3>Nach Kunde / Projekt</h3>
@@ -153,6 +148,39 @@
             <button type="button" class="btn btn-ghost btn-small" id="btnAdd">+ Nachtragen</button>
         </div>
         <div class="panel-body" id="entriesBody">
+            <!-- Eigener Filter, unabhängig von der Übersicht -->
+            <div class="period-bar">
+                <div class="tabs" role="group" aria-label="Zeitraum der Liste">
+                    <button type="button" class="tab" data-list-mode="month">Monat</button>
+                    <button type="button" class="tab" data-list-mode="year">Jahr</button>
+                    <button type="button" class="tab" data-list-mode="all">Alles</button>
+                </div>
+                <div class="period-nav">
+                    <button type="button" class="icon-btn" id="listPrev" aria-label="Zeitraum der Liste zurück">◀</button>
+                    <span class="period-label" id="listPeriodLabel"></span>
+                    <button type="button" class="icon-btn" id="listNext" aria-label="Zeitraum der Liste vor">▶</button>
+                </div>
+            </div>
+            <div class="filter-bar">
+                <label>Status
+                    <select id="listStatusFilter"></select>
+                </label>
+                <label>Kunde / Projekt
+                    <select id="listKundeFilter"></select>
+                </label>
+                <label class="filter-wide">Suche
+                    <input type="search" id="listSearch" placeholder="in Details, Kunde, Ort, Rechnung" autocomplete="off">
+                </label>
+            </div>
+            <div class="list-head">
+                <span id="listCount"></span>
+                <button type="button" class="btn btn-ghost btn-small" id="btnCsvList">CSV für Excel</button>
+            </div>
+            <div class="bulk" id="bulk">
+                <span class="bulk-label">Alle Einträge der Liste:</span>
+                <button type="button" class="btn btn-ghost btn-small" id="bulkPlan">Offene → für Rechnung vorgesehen</button>
+                <button type="button" class="btn btn-ghost btn-small" id="bulkBill">Vorgesehene → abgerechnet …</button>
+            </div>
             <div id="entryList"></div>
         </div>
     </section>
@@ -162,7 +190,7 @@
         <h2 class="panel-title"><button type="button" class="collapse-toggle" data-panel="data" aria-expanded="true" aria-controls="dataBody" id="dataTitle"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Daten &amp; Handy</span><span class="collapse-summary" id="dataSummary"></span></button></h2>
         <div class="panel-body" id="dataBody">
         <div class="button-row">
-            <button type="button" class="btn btn-ghost" id="btnCsv">CSV für Excel (gezeigte Einträge)</button>
+            <button type="button" class="btn btn-ghost" id="btnCsv">CSV für Excel (wie Liste „Einträge“ gefiltert)</button>
             <button type="button" class="btn btn-ghost" id="btnJson">Sicherung als JSON (alles)</button>
             <button type="button" class="btn btn-ghost" id="btnImport">JSON importieren …</button>
             <input type="file" id="importFile" accept=".json,application/json" hidden>
