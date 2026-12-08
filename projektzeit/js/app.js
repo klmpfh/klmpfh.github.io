@@ -1347,6 +1347,35 @@
         btn.closest('.panel').classList.toggle('is-collapsed', collapsed);
     }
 
+    /* ---------- Filter merken (ebenfalls in "projektzeit-ui") ----------
+     * Gespeichert werden Zeitraum-Art, Status, Kunde und die Suche – nicht der
+     * angezeigte Monat/das Jahr: Die Seite öffnet immer beim aktuellen Zeitraum. */
+
+    var FILTER_FIELDS = ['mode', 'statusFilter', 'kunde', 'query'];
+
+    function saveFilters() {
+        function pick(v) {
+            var o = {};
+            FILTER_FIELDS.forEach(function (k) { if (k in v) o[k] = v[k]; });
+            return o;
+        }
+        ui.filters = { overview: pick(view), list: pick(lview) };
+        try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* dann nur bis zum Neuladen */ }
+    }
+
+    function restoreFilters() {
+        var saved = ui.filters || {};
+        var validStatus = PZ.STATUS_FILTERS.map(function (f) { return f.value; });
+        [[view, saved.overview], [lview, saved.list]].forEach(function (pair) {
+            var v = pair[0], s = pair[1];
+            if (!s || typeof s !== 'object') return;
+            if (['month', 'year', 'all'].indexOf(s.mode) !== -1) v.mode = s.mode;
+            if (validStatus.indexOf(s.statusFilter) !== -1) v.statusFilter = s.statusFilter;
+            if (typeof s.kunde === 'string') v.kunde = s.kunde;
+            if ('query' in v && typeof s.query === 'string') v.query = s.query;
+        });
+    }
+
     function initCollapse() {
         Array.prototype.forEach.call(document.querySelectorAll('.collapse-toggle'), function (btn) {
             applyCollapse(btn);
@@ -1363,11 +1392,13 @@
 
     function init() {
         initCollapse();
+        restoreFilters();
         // Filter-Auswahl Status
         PZ.STATUS_FILTERS.forEach(function (f) { $('statusFilter').appendChild(new Option(f.label, f.value)); });
         $('statusFilter').value = view.statusFilter;
         PZ.STATUS_FILTERS.forEach(function (f) { $('listStatusFilter').appendChild(new Option(f.label, f.value)); });
         $('listStatusFilter').value = lview.statusFilter;
+        $('listSearch').value = lview.query;
 
         // Uhr
         $('btnStart').addEventListener('click', startClock);
@@ -1429,13 +1460,13 @@
             $(ids.status).addEventListener('change', function () { v.statusFilter = this.value; v.listLimit = 200; render(); });
             $(ids.kunde).addEventListener('change', function () { v.kunde = this.value; v.listLimit = 200; render(); });
         }
-        wireFilter(view, { tabs: '.tab[data-mode]', prev: 'prevPeriod', next: 'nextPeriod', label: 'periodLabel', status: 'statusFilter', kunde: 'kundeFilter' }, renderStats);
-        wireFilter(lview, { tabs: '.tab[data-list-mode]', prev: 'listPrev', next: 'listNext', label: 'listPeriodLabel', status: 'listStatusFilter', kunde: 'listKundeFilter' }, renderEntries);
+        wireFilter(view, { tabs: '.tab[data-mode]', prev: 'prevPeriod', next: 'nextPeriod', label: 'periodLabel', status: 'statusFilter', kunde: 'kundeFilter' }, function () { saveFilters(); renderStats(); });
+        wireFilter(lview, { tabs: '.tab[data-list-mode]', prev: 'listPrev', next: 'listNext', label: 'listPeriodLabel', status: 'listStatusFilter', kunde: 'listKundeFilter' }, function () { saveFilters(); renderEntries(); });
         var searchTimer = null;
         $('listSearch').addEventListener('input', function () {
             var value = this.value;
             clearTimeout(searchTimer);
-            searchTimer = setTimeout(function () { lview.query = value; lview.listLimit = 200; renderEntries(); }, 200);
+            searchTimer = setTimeout(function () { lview.query = value; lview.listLimit = 200; saveFilters(); renderEntries(); }, 200);
         });
         $('btnCsvList').addEventListener('click', exportCsv);
         $('chart').addEventListener('pointerleave', hideTip);

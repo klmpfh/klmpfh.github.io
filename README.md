@@ -114,7 +114,8 @@ relativ, über die eigene `src`-Angabe.
   Abgerechnet (optional mit Rechnungsnummer; danach erledigt und standardmäßig ausgeblendet). Übersicht je Monat/Jahr/alles mit
   Status- und Kundenfilter, gestapeltem Säulendiagramm Stunden je Tag/Monat nach Status (Tooltip, Tabellenansicht), Summen je Kunde
   und je Ort samt Arbeitstagen je Ort (Ort mit der meisten Zeit am Tag, z. B. für die Homeoffice-Pauschale). Die Liste „Einträge“
-  hat einen eigenen Filter (Zeitraum, Status, Kunde, Suche in Details/Kunde/Ort/Rechnung), unabhängig von der Übersicht; Sammel-Aktionen
+  hat einen eigenen Filter (Zeitraum, Status, Kunde, Suche in Details/Kunde/Ort/Rechnung), unabhängig von der Übersicht. Beide Filter
+  merken sich ihre Einstellung in „projektzeit-ui“ (ohne den angezeigten Monat – geöffnet wird immer der aktuelle Zeitraum); Sammel-Aktionen
   (offen → vorgesehen, vorgesehen → abgerechnet) und CSV-Export gelten für die Einträge dieser Liste. Einträge nachtragen/bearbeiten
   im Dialog. Daten im localStorage, JSON-Sicherung und -Import (fügt hinzu, gleiche id: neuere Fassung gewinnt).
   Installierbar (manifest.webmanifest, sw.js wie in Sport): Das Homescreen-Symbol öffnet `?start&quelle=app` und startet die Uhr
