@@ -14,9 +14,9 @@
 <link rel="stylesheet" href="../assets/css/reset.css">
 <link rel="stylesheet" href="../assets/css/theme.css">
 <!-- ?v= immer zusammen mit ASSET_VERSION in sw.js ändern. -->
-<link rel="stylesheet" href="style.css?v=1">
-<script src="js/store.js?v=1" defer></script>
-<script src="js/app.js?v=1" defer></script>
+<link rel="stylesheet" href="style.css?v=2">
+<script src="js/store.js?v=2" defer></script>
+<script src="js/app.js?v=2" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
@@ -33,9 +33,20 @@
             <div class="timer-status" id="timerStatus">Gestoppt</div>
             <div class="clock" id="clock" aria-live="off">0:00:00</div>
             <div class="clock-sub" id="clockSub">Angaben unten eintragen und starten.</div>
+            <div class="start-adjust running-only">
+                <label for="fStart">Beginn</label>
+                <input type="datetime-local" id="fStart">
+                <div class="shift-chips" role="group" aria-label="Beginn vorverlegen">
+                    <button type="button" class="chip" data-shift="5">−5 Min</button>
+                    <button type="button" class="chip" data-shift="15">−15 Min</button>
+                    <button type="button" class="chip" data-shift="30">−30 Min</button>
+                    <button type="button" class="chip" data-shift="60">−1 Std</button>
+                </div>
+            </div>
         </div>
         <div class="timer-actions">
             <button type="button" class="btn btn-primary btn-big" id="btnStart">▶ Start</button>
+            <button type="button" class="btn btn-ghost btn-big btn-reset" id="btnReset" title="Kunde, Details und Abrechnung leeren, Ort auf „Zuhause“" aria-label="Angaben zurücksetzen">↺ Reset</button>
             <button type="button" class="btn btn-secondary btn-big" id="btnPause">⏸ Pause</button>
             <button type="button" class="btn btn-primary btn-big" id="btnResume">▶ Weiter</button>
             <button type="button" class="btn btn-danger btn-big" id="btnStop">■ Stopp</button>
@@ -65,11 +76,7 @@
                 <label for="fDetails">Details <span class="opt">– was gemacht wurde</span></label>
                 <textarea id="fDetails" rows="3" placeholder="z. B. Startseite überarbeitet, Telefonat mit Frau Meier"></textarea>
             </div>
-            <div class="field running-only">
-                <label for="fStart">Beginn <span class="opt">– Tag und Uhrzeit</span></label>
-                <input type="datetime-local" id="fStart">
-            </div>
-            <div class="field running-only">
+            <div class="field wide running-only">
                 <span class="label">Pausen</span>
                 <div class="live-pauses" id="livePauses">keine</div>
             </div>

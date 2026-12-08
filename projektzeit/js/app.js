@@ -114,6 +114,7 @@
         setVal($('fOrt'), t.ort);
         setVal($('fDetails'), t.details);
         setSeg($('fStatus'), t.status);
+        $('btnReset').disabled = !r && nextIsEmpty();
 
         if (r) {
             setVal($('fStart'), PZ.toLocalInput(PZ.ms(r.start)));
@@ -231,6 +232,7 @@
         }
         persist();
         scheduleRender();
+        $('btnReset').disabled = !r && nextIsEmpty();
         if (field !== 'details') renderChips();
     }
 
@@ -260,6 +262,64 @@
             if (idx === -1 || PZ.running(state)) return;
             state.entries[idx] = before;
             state.next = nextBefore;
+            commit();
+        });
+    }
+
+    /** Setzt den Beginn der laufenden Uhr (z. B. weil zu spät gestartet). */
+    function setRunningStart(t) {
+        var r = PZ.running(state);
+        if (!r) return;
+        var input = $('fStart');
+        var now = PZ.now();
+        var firstPause = r.pausen.length ? PZ.ms(r.pausen[0].start) : Infinity;
+        if (!isFinite(t) || t > now || t > firstPause) {
+            input.classList.add('invalid');
+            if (!isFocused(input)) {
+                input.value = PZ.toLocalInput(PZ.ms(r.start));
+                setTimeout(function () { input.classList.remove('invalid'); }, 2500);
+            }
+            toast(!isFinite(t) ? 'Bitte Tag und Uhrzeit eintragen.' : t > now ? 'Der Beginn darf nicht in der Zukunft liegen.' : 'Der Beginn muss vor der ersten Pause liegen.');
+            return;
+        }
+        var id = r.id;
+        var before = r.start;
+        r.start = PZ.iso(t);
+        r.updated = now;
+        input.classList.remove('invalid');
+        commit();
+        // Überschneidung mit einem anderen Eintrag nur melden, nicht verhindern
+        var overlap = null;
+        state.entries.forEach(function (e) {
+            if (e.id !== id && e.end && PZ.ms(e.end) > t && PZ.ms(e.start) < now) {
+                if (!overlap || PZ.ms(e.end) > PZ.ms(overlap.end)) overlap = e;
+            }
+        });
+        var when = (PZ.dayKey(t) === PZ.dayKey(now) ? '' : PZ.fmtDate(t) + ' ') + PZ.fmtTime(t);
+        toast('Beginn jetzt ' + when + '.' + (overlap ? ' Achtung: überschneidet sich mit „' + PZ.label(overlap) + '“ (bis ' + PZ.fmtTime(PZ.ms(overlap.end)) + ').' : ''),
+            'Rückgängig', function () {
+                var rr = PZ.running(state);
+                if (!rr || rr.id !== id) return;
+                rr.start = before;
+                rr.updated = PZ.now();
+                commit();
+            });
+    }
+
+    function nextIsEmpty() {
+        var n = state.next;
+        return !n.kunde && !n.details && n.ort === PZ.HOME && n.status === 'offen';
+    }
+
+    /** Angaben für den nächsten Start leeren (nur bei stehender Uhr). */
+    function resetFields() {
+        if (PZ.running(state) || nextIsEmpty()) return;
+        var before = clone(state.next);
+        state.next = { kunde: '', ort: PZ.HOME, status: 'offen', details: '' };
+        commit();
+        toast('Angaben zurückgesetzt.', 'Rückgängig', function () {
+            if (PZ.running(state)) return;
+            state.next = before;
             commit();
         });
     }
@@ -1240,22 +1300,29 @@
         $('fDetails').addEventListener('input', function () { setField('details', this.value); });
         wireSeg($('fStatus'), setTimerStatus);
 
-        $('fStart').addEventListener('change', function () {
+        // Beginn ändern: Beim Tippen feuert "change" schon bei Zwischenständen –
+        // erst kurz warten bzw. beim Verlassen des Felds übernehmen.
+        var startInputTimer = null;
+        function applyStartInput() {
+            clearTimeout(startInputTimer);
+            startInputTimer = null;
             var r = PZ.running(state);
-            if (!r) return;
-            var t = PZ.fromLocalInput(this.value);
-            if (this.value === PZ.toLocalInput(PZ.ms(r.start))) return;
-            var firstPause = r.pausen.length ? PZ.ms(r.pausen[0].start) : Infinity;
-            if (!isFinite(t) || t > PZ.now() || t > firstPause) {
-                this.classList.add('invalid');
-                toast(!isFinite(t) ? 'Bitte Tag und Uhrzeit eintragen.' : t > PZ.now() ? 'Der Beginn darf nicht in der Zukunft liegen.' : 'Der Beginn muss vor der ersten Pause liegen.');
-                return;
-            }
-            this.classList.remove('invalid');
-            r.start = PZ.iso(t);
-            r.updated = PZ.now();
-            commit();
+            var v = $('fStart').value;
+            if (!r || v === PZ.toLocalInput(PZ.ms(r.start))) return;
+            setRunningStart(PZ.fromLocalInput(v));
+        }
+        $('fStart').addEventListener('change', function () {
+            clearTimeout(startInputTimer);
+            startInputTimer = setTimeout(applyStartInput, 900);
         });
+        $('fStart').addEventListener('blur', function () { if (startInputTimer) applyStartInput(); });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-shift]'), function (b) {
+            b.addEventListener('click', function () {
+                var r = PZ.running(state);
+                if (r) setRunningStart(PZ.ms(r.start) - Number(b.dataset.shift) * 60000);
+            });
+        });
+        $('btnReset').addEventListener('click', resetFields);
 
         // Übersicht
         Array.prototype.forEach.call(document.querySelectorAll('.tab[data-mode]'), function (b) {

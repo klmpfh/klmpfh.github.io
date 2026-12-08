@@ -106,7 +106,9 @@ relativ, über die eigene `src`-Angabe.
   lädt erst nach Zustimmung, weil die Adressen zum Finden an Photon (photon.komoot.io, `js/geo.js`, höchstens eine Anfrage pro Sekunde) gehen. Jede Adresse wird nur einmal gesucht, die Koordinaten stehen danach bei der Wohnung bzw. beim Ort (`geo`, auch im Abgleich und Export).
   Beträge tragen ihre Bezugsgröße: „für alle“ (ganze Wohnung) oder „für <Name>“ (was nach den Beiträgen der anderen bei der Person „Ich“ bleibt).
 - `/projektzeit/` – Projektzeit: Arbeitszeit je Kunde/Projekt live starten, pausieren und stoppen (mehrere Pausen je Eintrag).
-  Je Eintrag Kunde/Projekt, Details, Ort (z. B. Zuhause – für die Steuer), Beginn und Ende mit Tag und Uhrzeit. Abrechnungsstatus
+  Je Eintrag Kunde/Projekt, Details, Ort (z. B. Zuhause – für die Steuer), Beginn und Ende mit Tag und Uhrzeit. Bei laufender Uhr
+  lässt sich der Beginn direkt unter der Uhr ändern (Feld oder −5/−15/−30/−60 Min, Hinweis bei Überschneidung); bei stehender Uhr
+  leert „Reset“ die Angaben für den nächsten Start (Ort wieder „Zuhause“, mit Rückgängig). Abrechnungsstatus
   mit Verlauf (jede Änderung mit Zeitpunkt): Intern (nie in eine Rechnung, z. B. Buchhaltung), Offen, Für Rechnung vorgesehen,
   Abgerechnet (optional mit Rechnungsnummer; danach erledigt und standardmäßig ausgeblendet). Übersicht je Monat/Jahr/alles mit
   Status- und Kundenfilter, gestapeltem Säulendiagramm Stunden je Tag/Monat nach Status (Tooltip, Tabellenansicht), Summen je Kunde
