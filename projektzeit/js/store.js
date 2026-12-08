@@ -348,31 +348,27 @@ PZ.periodRange = function (mode, anchor) {
     return { from: -Infinity, to: Infinity };
 };
 
-/** Statusfilter der Übersicht. "aktiv" (Standard) blendet Abgerechnetes aus –
- *  das ist erledigt und „aus dem System raus“. */
-PZ.STATUS_FILTERS = [
-    { value: 'aktiv', label: 'Noch nicht abgerechnet' },
-    { value: 'rechnung', label: 'Offen + vorgesehen (Kundenarbeit)' },
-    { value: 'offen', label: 'Nur offen' },
-    { value: 'vorgesehen', label: 'Nur für Rechnung vorgesehen' },
-    { value: 'abgerechnet', label: 'Nur abgerechnet' },
-    { value: 'intern', label: 'Nur intern' },
-    { value: 'alle', label: 'Alle' }
-];
+/** Statusfilter = Liste der angezeigten Status. Standard blendet Abgerechnetes
+ *  aus – das ist erledigt und „aus dem System raus“. */
+PZ.DEFAULT_STATUS_FILTER = ['offen', 'vorgesehen', 'intern'];
 
-function statusMatches(status, filter) {
-    if (filter === 'alle') return true;
-    if (filter === 'aktiv' || !filter) return status !== 'abgerechnet';
-    if (filter === 'rechnung') return status === 'offen' || status === 'vorgesehen';
-    return status === filter;
-}
+/** Macht aus einem gespeicherten Filter eine gültige Statusliste (auch die
+ *  früheren Dropdown-Werte wie "aktiv" oder "rechnung"). */
+PZ.normStatusFilter = function (f) {
+    if (Array.isArray(f)) return PZ.STATUSES.filter(function (s) { return f.indexOf(s) !== -1; });
+    if (f === 'alle') return PZ.STATUSES.slice();
+    if (f === 'rechnung') return ['offen', 'vorgesehen'];
+    if (validStatus(f)) return [f];
+    return PZ.DEFAULT_STATUS_FILTER.slice();
+};
 
 /** Einträge im Zeitraum, nach Status- und Kundenfilter ('' = alle Kunden), neueste zuerst. */
 PZ.filterEntries = function (entries, range, statusFilter, kunde) {
+    var statuses = PZ.normStatusFilter(statusFilter);
     return entries.filter(function (e) {
         var s = PZ.ms(e.start);
         if (s < range.from || s >= range.to) return false;
-        if (!statusMatches(e.status, statusFilter)) return false;
+        if (statuses.indexOf(e.status) === -1) return false;
         return !kunde || PZ.label(e) === kunde;
     }).sort(function (a, b) { return PZ.ms(b.start) - PZ.ms(a.start); });
 };

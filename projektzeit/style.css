@@ -721,12 +721,13 @@ header p {
 
 .filter-bar {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    grid-template-columns: auto minmax(180px, 1fr);
+    gap: 10px 14px;
     margin-bottom: 16px;
 }
 
-.filter-bar label {
+.filter-bar label,
+.filter-bar .filter-label {
     font-size: 10.5px;
     font-weight: 700;
     color: var(--text-muted);
@@ -736,6 +737,36 @@ header p {
 
 .filter-bar .filter-wide {
     grid-column: 1 / -1;
+}
+
+/* Statusfilter: ein Knopf je Status, mehrere gleichzeitig an */
+.status-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+.status-chips .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: 13px;
+}
+
+.status-chips .chip[aria-pressed="false"] .swatch {
+    opacity: 0.3;
+}
+
+.status-chips .chip[aria-pressed="false"]:not(:hover) {
+    color: var(--text-muted);
+    border-color: var(--border-color);
+}
+
+.status-chips .chip[aria-pressed="true"] {
+    background: var(--primary-light);
 }
 
 .filter-bar input[type="search"] {

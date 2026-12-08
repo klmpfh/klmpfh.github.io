@@ -14,9 +14,9 @@
 <link rel="stylesheet" href="../assets/css/reset.css">
 <link rel="stylesheet" href="../assets/css/theme.css">
 <!-- ?v= immer zusammen mit ASSET_VERSION in sw.js ändern. -->
-<link rel="stylesheet" href="style.css?v=6">
-<script src="js/store.js?v=6" defer></script>
-<script src="js/app.js?v=6" defer></script>
+<link rel="stylesheet" href="style.css?v=7">
+<script src="js/store.js?v=7" defer></script>
+<script src="js/app.js?v=7" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
@@ -105,9 +105,10 @@
             </div>
         </div>
         <div class="filter-bar">
-            <label>Status
-                <select id="statusFilter"></select>
-            </label>
+            <div>
+                <span class="filter-label" id="statusFilterLabel">Status</span>
+                <div class="status-chips" id="statusFilter" role="group" aria-labelledby="statusFilterLabel"></div>
+            </div>
             <label>Kunde / Projekt
                 <select id="kundeFilter"></select>
             </label>
@@ -163,9 +164,10 @@
                 </div>
             </div>
             <div class="filter-bar">
-                <label>Status
-                    <select id="listStatusFilter"></select>
-                </label>
+                <div>
+                    <span class="filter-label" id="listStatusFilterLabel">Status</span>
+                    <div class="status-chips" id="listStatusFilter" role="group" aria-labelledby="listStatusFilterLabel"></div>
+                </div>
                 <label>Kunde / Projekt
                     <select id="listKundeFilter"></select>
                 </label>

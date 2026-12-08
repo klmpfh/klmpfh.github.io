@@ -19,8 +19,8 @@
     var state = PZ.load();
     // Zwei unabhängige Filter: Übersicht (Auswertung) und Liste „Einträge“
     // (Zeilen, Sammel-Aktionen, CSV). Nicht gespeichert – starten immer beim aktuellen Monat.
-    var view = { mode: 'month', anchor: Date.now(), statusFilter: 'aktiv', kunde: '' };
-    var lview = { mode: 'month', anchor: Date.now(), statusFilter: 'aktiv', kunde: '', query: '', listLimit: 200 };
+    var view = { mode: 'month', anchor: Date.now(), statusFilter: PZ.DEFAULT_STATUS_FILTER.slice(), kunde: '' };
+    var lview = { mode: 'month', anchor: Date.now(), statusFilter: PZ.DEFAULT_STATUS_FILTER.slice(), kunde: '', query: '', listLimit: 200 };
     var swReg = null;
     var lastNotifyKey = '';
     var renderTimerId = null;
@@ -415,6 +415,7 @@
         });
         $('periodLabel').textContent = periodText();
         $('prevPeriod').disabled = $('nextPeriod').disabled = view.mode === 'all';
+        syncStatusChips($('statusFilter'), view);
 
         renderKundeFilter($('kundeFilter'), view);
         renderDatalists();
@@ -428,6 +429,25 @@
         renderByOrt(sum);
     }
 
+    /** Ein Knopf je Status zum An- und Abwählen (mehrere gleichzeitig möglich). */
+    function buildStatusChips(box) {
+        PZ.STATUSES.forEach(function (s) {
+            var b = el('button', 'chip');
+            b.type = 'button';
+            b.dataset.status = s;
+            b.title = PZ.STATUS_LABEL[s] + ' ein-/ausblenden';
+            b.appendChild(swatch(s));
+            b.appendChild(document.createTextNode(PZ.STATUS_SHORT[s]));
+            box.appendChild(b);
+        });
+    }
+
+    function syncStatusChips(box, v) {
+        Array.prototype.forEach.call(box.querySelectorAll('[data-status]'), function (b) {
+            b.setAttribute('aria-pressed', String(v.statusFilter.indexOf(b.dataset.status) !== -1));
+        });
+    }
+
     function renderEntries() {
         var now = PZ.now();
         Array.prototype.forEach.call(document.querySelectorAll('.tab[data-list-mode]'), function (b) {
@@ -435,6 +455,7 @@
         });
         $('listPeriodLabel').textContent = periodText(lview);
         $('listPrev').disabled = $('listNext').disabled = lview.mode === 'all';
+        syncStatusChips($('listStatusFilter'), lview);
         renderKundeFilter($('listKundeFilter'), lview);
 
         var entries = visibleEntries(lview);
@@ -821,7 +842,7 @@
         bulkPending = list.map(function (e) { return e.id; });
         var text = list.length + (list.length === 1 ? ' Eintrag' : ' Einträge') + ' mit zusammen ' + PZ.fmtDur(ms) + ' h (' + PZ.fmtHours(ms) + ' h) ' +
             (names.length === 1 ? 'für ' + names[0] : 'für ' + names.length + ' verschiedene Kunden – zum Abrechnen einzelner Kunden die Liste unter „Kunde / Projekt“ filtern') +
-            '. Danach sind sie erledigt und erscheinen nur noch mit dem Statusfilter „Nur abgerechnet“ oder „Alle“.';
+            '. Danach sind sie erledigt und erscheinen nur noch, wenn beim Status „Abgerechnet“ angeklickt ist.';
         $('billText').textContent = text;
         $('billNumber').value = '';
         $('billDialog').showModal();
@@ -850,9 +871,11 @@
         if (!entries.length) {
             var msg = lview.query.trim()
                 ? 'Keine Einträge zur Suche „' + lview.query.trim() + '“ in diesem Zeitraum.'
-                : lview.statusFilter === 'aktiv' && state.entries.length
-                    ? 'Keine offenen Einträge in diesem Zeitraum. Abgerechnetes zeigt der Statusfilter „Nur abgerechnet“ oder „Alle“.'
-                    : 'Keine Einträge im gewählten Zeitraum.';
+                : !lview.statusFilter.length
+                    ? 'Kein Status ausgewählt – oben bei „Status“ mindestens einen anklicken.'
+                    : lview.statusFilter.indexOf('abgerechnet') === -1 && state.entries.length
+                        ? 'Keine Einträge mit diesem Status im Zeitraum. Abgerechnetes erscheint, wenn „Abgerechnet“ angeklickt ist.'
+                        : 'Keine Einträge im gewählten Zeitraum.';
             box.appendChild(el('p', 'list-empty', msg));
             return;
         }
@@ -1143,7 +1166,7 @@
         if (!entries.length) { toast('Keine Einträge in der Liste „Einträge“.'); return; }
         var d = new Date(lview.anchor);
         var period = lview.mode === 'month' ? d.getFullYear() + '-' + PZ.pad(d.getMonth() + 1) : lview.mode === 'year' ? String(d.getFullYear()) : 'alle';
-        var name = 'projektzeit-' + period + (lview.kunde ? '-' + slug(lview.kunde) : '') + (lview.statusFilter !== 'alle' ? '-' + lview.statusFilter : '') + '.csv';
+        var name = 'projektzeit-' + period + (lview.kunde ? '-' + slug(lview.kunde) : '') + (lview.statusFilter.length < PZ.STATUSES.length ? '-' + lview.statusFilter.join('-') : '') + '.csv';
         download(name, PZ.exportCsv(entries, PZ.now()), 'text/csv;charset=utf-8');
     }
 
@@ -1386,12 +1409,11 @@
 
     function restoreFilters() {
         var saved = ui.filters || {};
-        var validStatus = PZ.STATUS_FILTERS.map(function (f) { return f.value; });
         [[view, saved.overview], [lview, saved.list]].forEach(function (pair) {
             var v = pair[0], s = pair[1];
             if (!s || typeof s !== 'object') return;
             if (['month', 'year', 'all'].indexOf(s.mode) !== -1) v.mode = s.mode;
-            if (validStatus.indexOf(s.statusFilter) !== -1) v.statusFilter = s.statusFilter;
+            if (s.statusFilter != null) v.statusFilter = PZ.normStatusFilter(s.statusFilter);
             if (typeof s.kunde === 'string') v.kunde = s.kunde;
             if ('query' in v && typeof s.query === 'string') v.query = s.query;
         });
@@ -1415,10 +1437,8 @@
         initCollapse();
         restoreFilters();
         // Filter-Auswahl Status
-        PZ.STATUS_FILTERS.forEach(function (f) { $('statusFilter').appendChild(new Option(f.label, f.value)); });
-        $('statusFilter').value = view.statusFilter;
-        PZ.STATUS_FILTERS.forEach(function (f) { $('listStatusFilter').appendChild(new Option(f.label, f.value)); });
-        $('listStatusFilter').value = lview.statusFilter;
+        buildStatusChips($('statusFilter'));
+        buildStatusChips($('listStatusFilter'));
         $('listSearch').value = lview.query;
 
         // Uhr
@@ -1479,7 +1499,15 @@
             $(ids.next).addEventListener('click', function () { shift(1); });
             $(ids.label).title = 'Doppelklick: zurück zu heute';
             $(ids.label).addEventListener('dblclick', function () { v.anchor = Date.now(); render(); });
-            $(ids.status).addEventListener('change', function () { v.statusFilter = this.value; v.listLimit = 200; render(); });
+            $(ids.status).addEventListener('click', function (ev) {
+                var b = ev.target.closest('[data-status]');
+                if (!b) return;
+                var s = b.dataset.status;
+                var on = v.statusFilter.indexOf(s) === -1;
+                v.statusFilter = PZ.STATUSES.filter(function (x) { return x === s ? on : v.statusFilter.indexOf(x) !== -1; });
+                v.listLimit = 200;
+                render();
+            });
             $(ids.kunde).addEventListener('change', function () { v.kunde = this.value; v.listLimit = 200; render(); });
         }
         wireFilter(view, { tabs: '.tab[data-mode]', prev: 'prevPeriod', next: 'nextPeriod', label: 'periodLabel', status: 'statusFilter', kunde: 'kundeFilter' }, function () { saveFilters(); renderStats(); });

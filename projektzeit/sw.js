@@ -19,7 +19,7 @@
  *    war. Die Benachrichtigung selbst passt der Service Worker gleich an
  *    (aus notification.data), damit man sieht, dass der Knopf gewirkt hat.
  * ========================================================================== */
-var ASSET_VERSION = '6';
+var ASSET_VERSION = '7';
 var CACHE_VERSION = 'projektzeit-v' + ASSET_VERSION;
 var V = '?v=' + ASSET_VERSION;
 var NOTIFY_TAG = 'projektzeit-uhr';
