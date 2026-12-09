@@ -1136,6 +1136,8 @@
                     <input class="range-input" id="rangeTo" type="date" aria-label="Zeitraum bis">
                 </span>
                 <button type="button" class="chip" id="rangeClear" hidden>Zurücksetzen</button>
+                <span class="spacer"></span>
+                <div class="tabs" id="dispoTabs" role="group" aria-label="Dinge filtern"></div>
             </div>
             <div class="field-hint warn" id="rangeHint" hidden></div>
             <div id="dispo"></div>
@@ -1857,6 +1859,8 @@
     const rangeFrom = $('rangeFrom'), rangeTo = $('rangeTo');
     const RANGE_PAD = 3;          // Tage Umfeld vor und nach dem Zeitraum
     const RANGE_MAX_DAYS = 366;
+    // Filter der Übersicht: 'all', 'free' (da / frei) oder 'busy' (weg / belegt).
+    let dispoFilter = 'all';
 
     // Liefert { start, end }, null (kein Zeitraum) oder { error }.
     function currentRange() {
@@ -1939,9 +1943,9 @@
         const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
         const link = (it, html) => '<button type="button" data-edit="' + escapeAttr(it.id) + '">' + html + '</button>';
 
-        let free = 0;
         const rows = sortedThings().map((t) => {
             const spans = bookingsOf(t).map((it) => ({ it, sp: span(it) }));
+            let isFree = false;
             const now = spans.filter((x) => x.sp.start <= t0 && t0 <= x.sp.end).map((x) => x.it);
             const next = spans.filter((x) => x.sp.start > t0).map((x) => x.it);
 
@@ -1952,7 +1956,7 @@
                     badge = '<span class="badge overdue">belegt</span>';
                     info = 'im Zeitraum weg: ' + hits.map((it) => link(it, 'bei <b>' + escapeHtml(it.person) + '</b> · ' + spanText(it))).join(', ');
                 } else {
-                    free++;
+                    isFree = true;
                     badge = '<span class="badge free">frei</span>';
                     // Umfeld: wer es direkt davor hat und wer direkt danach.
                     const before = spans.filter((x) => x.sp.end < range.start || (x.sp.end === range.start && !clash(range, x.sp)))
@@ -1970,7 +1974,7 @@
                     : '<span class="badge">weg</span>';
                 info = now.map((it) => link(it, 'bei <b>' + escapeHtml(it.person) + '</b> · ' + spanText(it))).join(', ');
             } else {
-                free++;
+                isFree = true;
                 badge = '<span class="badge free">da</span>';
                 info = 'gerade da';
             }
@@ -2000,7 +2004,7 @@
                 return '<span class="day ' + cls + outside + '" title="' + escapeAttr(WD[day.wd] + ' ' + shortDate(day.iso) + ': ' + who) + '"></span>';
             }).join('');
 
-            return '<div class="dispo-row">' +
+            return { isFree, html: '<div class="dispo-row">' +
                 '<div class="dispo-head">' +
                     '<span class="dispo-name">' + escapeHtml(t.name) + '</span>' + badge +
                     '<span class="spacer"></span>' +
@@ -2008,8 +2012,20 @@
                 '</div>' +
                 '<div class="dispo-info">' + info + '</div>' +
                 '<div class="dispo-bar" style="' + gridStyle + '">' + cells + '</div>' +
-            '</div>';
-        }).join('');
+            '</div>' };
+        });
+
+        // Filter: alle / verfügbar / nicht verfügbar – jetzt oder im Zeitraum.
+        const free = rows.filter((r) => r.isFree).length;
+        const filters = [
+            { key: 'all', label: 'Alle', n: rows.length },
+            { key: 'free', label: range ? 'Frei' : 'Da', n: free },
+            { key: 'busy', label: range ? 'Belegt' : 'Weg', n: rows.length - free }
+        ];
+        $('dispoTabs').innerHTML = filters.map((f) =>
+            '<button type="button" class="tab" data-key="' + f.key + '" aria-pressed="' + (f.key === dispoFilter) + '">' +
+            f.label + '<span class="count">' + f.n + '</span></button>').join('');
+        const shown = rows.filter((r) => dispoFilter === 'all' || r.isFree === (dispoFilter === 'free'));
 
         const step = scaleStep(winDays);
         const labels = [];
@@ -2031,8 +2047,22 @@
             ? free + ' von ' + things.length + ' frei · ' + (range.start === range.end
                 ? shortDate(range.start) : shortDate(range.start) + '–' + shortDate(range.end))
             : free + ' von ' + things.length + ' da';
-        box.innerHTML = '<div class="dispo">' + scale + rows + '</div>' + legend;
+        if (!shown.length) {
+            const msg = dispoFilter === 'free'
+                ? (range ? 'Im Zeitraum ist nichts frei.' : 'Gerade ist nichts da – alles verliehen.')
+                : (range ? 'Im Zeitraum ist alles frei.' : 'Gerade ist alles da.');
+            box.innerHTML = '<div class="empty-hint">' + msg + '</div>';
+            return;
+        }
+        box.innerHTML = '<div class="dispo">' + scale + shown.map((r) => r.html).join('') + '</div>' + legend;
     }
+
+    $('dispoTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('.tab');
+        if (!btn) return;
+        dispoFilter = btn.dataset.key;
+        renderDispo();
+    });
 
     $('dispo').addEventListener('click', (e) => {
         const lend = e.target.closest('[data-lend]');
