@@ -170,6 +170,59 @@
         color: var(--primary-strong);
     }
 
+    /* Bezahlung (Vermietung) */
+    .check {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--text-color);
+        cursor: pointer;
+        min-height: 28px;
+        user-select: none;
+    }
+
+    .check input {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--primary);
+        cursor: pointer;
+    }
+
+    .check .opt {
+        font-weight: 500;
+        font-size: 12.5px;
+        color: var(--text-muted);
+    }
+
+    .pay-fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        align-items: end;
+        margin-top: 10px;
+    }
+
+    .pay-fields[hidden] {
+        display: none;
+    }
+
+    .pay-fields .check {
+        min-height: 41px;
+    }
+
+    @media (max-width: 520px) {
+        .pay-fields {
+            grid-template-columns: 1fr;
+        }
+
+        .pay-fields .check {
+            min-height: 28px;
+        }
+    }
+
     .form-actions {
         display: flex;
         gap: 10px;
@@ -218,7 +271,8 @@
 
     .stats {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         gap: 10px;
         margin-bottom: 18px;
     }
@@ -249,6 +303,10 @@
 
     .stat.overdue .stat-value {
         color: var(--danger);
+    }
+
+    .stat.unpaid .stat-value {
+        color: var(--warning-text);
     }
 
     .toolbar {
@@ -395,6 +453,14 @@
         font-weight: 700;
     }
 
+    .badges {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
     .badge {
         flex-shrink: 0;
         font-size: 11px;
@@ -425,6 +491,16 @@
         background: transparent;
         border: 1px dashed var(--theme-accent-border);
         padding: 2px 7px;
+    }
+
+    .badge.unpaid {
+        background: var(--warning-light);
+        color: var(--warning-text);
+    }
+
+    .badge.paid {
+        background: var(--success-light);
+        color: var(--success);
     }
 
     .badge.open-ended {
@@ -475,12 +551,14 @@
         color: var(--primary-strong);
     }
 
-    .item-actions button.act-return {
+    .item-actions button.act-return,
+    .item-actions button.act-pay {
         border-color: var(--success);
         color: var(--success);
     }
 
-    .item-actions button.act-return:hover {
+    .item-actions button.act-return:hover,
+    .item-actions button.act-pay:hover {
         background: var(--success-light);
     }
 
@@ -566,6 +644,16 @@
                 <label for="fNote">Notiz <span class="opt">(optional)</span></label>
                 <input id="fNote" type="text" placeholder="z. B. Zustand, Zubehör, Pfand" autocomplete="off">
             </div>
+            <div class="wide">
+                <label class="check"><input id="fBiz" type="checkbox"> Gegen Bezahlung <span class="opt">(Vermietung)</span></label>
+                <div class="pay-fields" id="payFields" hidden>
+                    <div class="field">
+                        <label for="fFee">Betrag in € <span class="opt">(optional)</span></label>
+                        <input id="fFee" type="text" inputmode="decimal" placeholder="z. B. 15,00" autocomplete="off">
+                    </div>
+                    <label class="check"><input id="fPaid" type="checkbox"> Bezahlt <span class="opt" id="fPaidDate"></span></label>
+                </div>
+            </div>
         </div>
         <div class="form-error" id="formError" hidden></div>
         <div class="form-actions">
@@ -617,6 +705,7 @@
     const form = $('form');
     const fWhat = $('fWhat'), fPerson = $('fPerson'), fPersonLabel = $('fPersonLabel');
     const fSince = $('fSince'), fUntil = $('fUntil'), fNote = $('fNote');
+    const fBiz = $('fBiz'), fFee = $('fFee'), fPaid = $('fPaid'), fPaidDate = $('fPaidDate'), payFields = $('payFields');
     const formTitle = $('formTitle'), formError = $('formError');
     const submitBtn = $('submitBtn'), cancelBtn = $('cancelBtn');
     const dirSwitch = $('dirSwitch');
@@ -629,6 +718,9 @@
     let dirFilter = 'all';
     let formDir = 'out';
     let editingId = null;
+    // Zahlungsdatum des gerade bearbeiteten Eintrags, damit es beim
+    // erneuten Speichern erhalten bleibt (statt auf heute zu springen).
+    let editingPaid = '';
 
     /* ---------- Speicher ---------- */
 
@@ -643,13 +735,19 @@
 
     // Bringt Einträge (auch aus älteren Backups mit getrennten Feldern
     // "from"/"to") in die aktuelle Form { dir, person, ... }.
+    // Bezahlung: business = gegen Geld verliehen, fee = Betrag in € (oder null,
+    // wenn noch offen), paid = Datum der Zahlung ("" = noch nicht bezahlt).
     function normalize(it) {
         if (!it || typeof it !== 'object') return it;
         const dir = it.dir === 'in' ? 'in' : 'out';
         const person = typeof it.person === 'string' ? it.person : (it.to || it.from || '');
+        const business = it.business === true;
         return {
             id: it.id, dir, person, what: it.what,
-            since: it.since || '', until: it.until || '', returned: it.returned || '', note: it.note || ''
+            since: it.since || '', until: it.until || '', returned: it.returned || '', note: it.note || '',
+            business,
+            fee: business && Number.isFinite(it.fee) ? it.fee : null,
+            paid: business && typeof it.paid === 'string' ? it.paid : ''
         };
     }
 
@@ -713,6 +811,24 @@
         return n + ' ' + (n === 1 ? one : many);
     }
 
+    /* ---------- Geld ---------- */
+
+    const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+
+    function money(n) {
+        return euro.format(n);
+    }
+
+    // Liest Eingaben wie "15", "15,50", "15.50", "1.234,56" oder "15 €".
+    // Gibt null für leer, NaN für unlesbar zurück.
+    function parseMoney(s) {
+        let t = String(s).replace(/[€\s]/g, '');
+        if (!t) return null;
+        if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+        if (!/^\d+(\.\d+)?$/.test(t)) return NaN;
+        return Math.round(Number(t) * 100) / 100;
+    }
+
     /* ---------- Status ---------- */
 
     function statusOf(it) {
@@ -744,6 +860,15 @@
         return { cls: '', text: 'noch ' + plural(diff, 'Tag', 'Tage') };
     }
 
+    // Zweiter, eigener Status neben "zurück": ist die Vermietung bezahlt?
+    function payBadgeFor(it) {
+        if (!it.business) return null;
+        const amount = it.fee != null ? money(it.fee) + ' ' : '';
+        if (it.paid) return { cls: 'paid', text: amount + 'bezahlt' };
+        if (!amount) return { cls: 'unpaid', text: 'unbezahlt' };
+        return { cls: 'unpaid', text: amount + (it.dir === 'in' ? 'zu zahlen' : 'ausstehend') };
+    }
+
     /* ---------- Formular ---------- */
 
     function setFormDir(dir) {
@@ -757,11 +882,24 @@
         if (btn) setFormDir(btn.dataset.dir);
     });
 
+    function syncPayFields() {
+        payFields.hidden = !fBiz.checked;
+        fPaidDate.textContent = fPaid.checked ? 'am ' + (editingPaid ? fmt(editingPaid) : fmt(today())) : '';
+    }
+
+    fBiz.addEventListener('change', () => {
+        syncPayFields();
+        if (fBiz.checked) fFee.focus();
+    });
+    fPaid.addEventListener('change', syncPayFields);
+
     // Die gewählte Richtung bleibt nach dem Eintragen stehen, damit man
     // mehrere geliehene Dinge hintereinander erfassen kann.
     function resetForm() {
         editingId = null;
+        editingPaid = '';
         form.reset();
+        syncPayFields();
         setFormDir(formDir);
         fSince.value = today();
         formTitle.textContent = 'Neuer Eintrag';
@@ -779,20 +917,26 @@
 
     function hideError() {
         formError.hidden = true;
-        [fWhat, fPerson, fSince, fUntil].forEach((f) => f.classList.remove('invalid'));
+        [fWhat, fPerson, fSince, fUntil, fFee].forEach((f) => f.classList.remove('invalid'));
     }
 
     form.addEventListener('submit', (e) => {
         e.preventDefault();
         hideError();
 
+        const business = fBiz.checked;
+        const fee = business ? parseMoney(fFee.value) : null;
         const data = {
             dir: formDir,
             what: fWhat.value.trim(),
             person: fPerson.value.trim(),
             since: fSince.value || today(),
             until: fUntil.value || '',
-            note: fNote.value.trim()
+            note: fNote.value.trim(),
+            business,
+            fee,
+            // Beim Setzen des Hakens wird das Datum automatisch gemerkt.
+            paid: business && fPaid.checked ? (editingPaid || today()) : ''
         };
 
         const missing = [];
@@ -806,6 +950,10 @@
             showError('„Bis geplant“ liegt vor dem Verleih-Datum.', [fUntil]);
             return;
         }
+        if (Number.isNaN(fee)) {
+            showError('Den Betrag bitte als Zahl eingeben, z. B. 15 oder 15,50.', [fFee]);
+            return;
+        }
 
         if (editingId) {
             const it = items.find((x) => x.id === editingId);
@@ -813,6 +961,7 @@
         } else {
             items.push(Object.assign({ id: newId(), returned: '' }, data));
             if (filter === 'returned') filter = 'open';
+            if (filter === 'unpaid' && !(data.business && !data.paid)) filter = 'open';
             if (dirFilter !== 'all' && dirFilter !== data.dir) dirFilter = 'all';
         }
         save();
@@ -845,6 +994,11 @@
         fSince.value = it.since || '';
         fUntil.value = it.until || '';
         fNote.value = it.note || '';
+        fBiz.checked = !!it.business;
+        fFee.value = it.fee != null ? String(it.fee.toFixed(2)).replace('.', ',') : '';
+        fPaid.checked = !!it.paid;
+        editingPaid = it.paid || '';
+        syncPayFields();
         formTitle.textContent = 'Eintrag bearbeiten';
         submitBtn.textContent = 'Speichern';
         cancelBtn.hidden = false;
@@ -865,14 +1019,20 @@
         { key: 'open', label: 'Offen' },
         { key: 'overdue', label: 'Überfällig' },
         { key: 'returned', label: 'Zurück' },
+        { key: 'unpaid', label: 'Unbezahlt' },
         { key: 'all', label: 'Alle' }
     ];
+
+    function isUnpaid(it) {
+        return it.business && !it.paid;
+    }
 
     function matchesFilter(it, key) {
         const st = statusOf(it);
         if (key === 'open') return st !== 'returned';
         if (key === 'overdue') return st === 'overdue';
         if (key === 'returned') return st === 'returned';
+        if (key === 'unpaid') return isUnpaid(it);
         return true;
     }
 
@@ -903,10 +1063,13 @@
         const lentOut = open.filter((it) => it.dir === 'out').length;
         const lentIn = open.filter((it) => it.dir === 'in').length;
         const overdue = open.filter((it) => statusOf(it) === 'overdue');
+        const hasBusiness = items.some((it) => it.business);
+        const unpaid = items.filter(isUnpaid).length;
         statsEl.innerHTML =
             stat(lentOut, 'von mir verliehen', '') +
             stat(lentIn, 'an mich verliehen', '') +
-            stat(overdue.length, 'überfällig', overdue.length ? 'overdue' : '');
+            stat(overdue.length, 'überfällig', overdue.length ? 'overdue' : '') +
+            (hasBusiness ? stat(unpaid, 'unbezahlt', unpaid ? 'unpaid' : '') : '');
 
         // Richtungs-Filter
         dirTabsEl.innerHTML = DIR_FILTERS.map((f) =>
@@ -914,7 +1077,8 @@
             f.label + '</button>').join('');
 
         // Status-Filter (Zähler berücksichtigen die gewählte Richtung)
-        tabsEl.innerHTML = FILTERS.map((f) => {
+        // "Unbezahlt" erst zeigen, wenn es überhaupt etwas gegen Geld gibt.
+        tabsEl.innerHTML = FILTERS.filter((f) => f.key !== 'unpaid' || hasBusiness || filter === 'unpaid').map((f) => {
             const n = items.filter((it) => matchesDir(it, dirFilter) && matchesFilter(it, f.key)).length;
             return '<button type="button" class="tab" data-key="' + f.key + '" aria-pressed="' + (f.key === filter) + '">' +
                 f.label + '<span class="count">' + n + '</span></button>';
@@ -933,6 +1097,7 @@
             if (!items.length) msg = 'Noch nichts eingetragen. Oben das erste verliehene Ding erfassen.';
             else if (q) msg = 'Keine Treffer für „' + escapeHtml(searchEl.value.trim()) + '“.';
             else if (filter === 'overdue') msg = 'Nichts überfällig.';
+            else if (filter === 'unpaid') msg = 'Alles bezahlt.';
             else if (filter === 'open' && dirFilter === 'in') msg = 'Du hast dir gerade nichts geliehen.';
             else if (filter === 'open' && dirFilter === 'out') msg = 'Du hast gerade nichts verliehen.';
             else if (filter === 'open') msg = 'Gerade ist nichts verliehen oder geliehen.';
@@ -954,6 +1119,7 @@
     function itemHtml(it) {
         const st = statusOf(it);
         const badge = badgeFor(it);
+        const payBadge = payBadgeFor(it);
         const cls = st === 'overdue' ? 'is-overdue' : st === 'due' ? 'is-due' : st === 'returned' ? 'is-returned' : st === 'planned' ? 'is-planned' : '';
         const isIn = it.dir === 'in';
         const who = '<span class="item-dir ' + (isIn ? 'in' : 'out') + '">' + (isIn ? 'An mich' : 'Von mir') + '</span>' +
@@ -968,17 +1134,23 @@
             const d = daysBetween(it.since, today());
             if (d > 0) meta += '<span>' + plural(d, 'Tag', 'Tage') + ' weg</span>';
         }
+        if (it.paid) meta += '<span>bezahlt am ' + fmt(it.paid) + '</span>';
 
-        const actions = it.returned
+        let actions = it.returned
             ? '<button type="button" data-act="reopen">Wieder verliehen</button>'
             : '<button type="button" class="act-return" data-act="return">' + (isIn ? 'Zurückgegeben' : 'Zurückbekommen') + '</button>' +
               '<button type="button" data-act="extend">+1 Woche</button>';
+        if (isUnpaid(it)) {
+            actions = '<button type="button" class="act-pay" data-act="pay">' + (isIn ? 'Bezahlt' : 'Geld erhalten') + '</button>' + actions;
+        }
 
         return '<div class="item ' + cls + '" data-id="' + escapeAttr(it.id) + '">' +
             '<div class="item-head"><div>' +
                 '<div class="item-what">' + escapeHtml(it.what) + '</div>' +
                 '<div class="item-who">' + who + '</div>' +
-            '</div><span class="badge ' + badge.cls + '">' + badge.text + '</span></div>' +
+            '</div><div class="badges"><span class="badge ' + badge.cls + '">' + badge.text + '</span>' +
+                (payBadge ? '<span class="badge ' + payBadge.cls + '">' + payBadge.text + '</span>' : '') +
+            '</div></div>' +
             '<div class="item-meta">' + meta + '</div>' +
             (it.note ? '<div class="item-note">' + escapeHtml(it.note) + '</div>' : '') +
             '<div class="item-actions">' + actions +
@@ -1000,6 +1172,14 @@
                 break;
             case 'reopen':
                 it.returned = '';
+                break;
+            case 'pay':
+                it.paid = today();
+                if (editingId === id) {
+                    fPaid.checked = true;
+                    editingPaid = it.paid;
+                    syncPayFields();
+                }
                 break;
             case 'extend': {
                 const base = it.until && it.until > today() ? parseIso(it.until) : parseIso(today());
@@ -1044,7 +1224,7 @@
     // Tab anzuzeigen.
     $('exportBtn').addEventListener('click', () => {
         const now = new Date();
-        const json = JSON.stringify({ app: 'gone', version: 2, exported: now.toISOString(), items }, null, 2);
+        const json = JSON.stringify({ app: 'gone', version: 3, exported: now.toISOString(), items }, null, 2);
         const blob = new Blob([json], { type: 'application/octet-stream' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
