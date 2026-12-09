@@ -223,10 +223,73 @@
         }
     }
 
+    /* ---------- Neuer Eintrag / Dialog ---------- */
+
+    .new-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 18px;
+    }
+
+    .new-actions .btn {
+        flex: 1;
+        min-width: 200px;
+    }
+
+    dialog {
+        margin: auto;   /* reset.css nimmt <dialog> sonst die Zentrierung */
+        border: 1px solid var(--border-color);
+        border-top: 3px solid var(--primary);
+        border-radius: 14px;
+        background: var(--container-bg);
+        color: var(--text-color);
+        padding: 20px;
+        width: min(600px, calc(100vw - 24px));
+        max-height: calc(100vh - 24px);
+        box-shadow: var(--theme-shadow);
+    }
+
+    dialog::backdrop {
+        background: rgba(0, 0, 0, 0.45);
+    }
+
+    dialog h2 {
+        font-size: 18px;
+        margin-bottom: 14px;
+        color: var(--theme-text-strong);
+    }
+
+    #formTitle:focus {
+        outline: none;
+    }
+
+    /* Seite dahinter nicht mitscrollen, solange der Dialog offen ist. */
+    body:has(dialog[open]) {
+        overflow: hidden;
+    }
+
     .form-actions {
         display: flex;
-        gap: 10px;
+        gap: 8px;
         margin-top: 16px;
+        align-items: center;
+    }
+
+    .form-actions .spacer {
+        flex: 1;
+    }
+
+    .btn-danger-ghost {
+        background: transparent;
+        border: 1px solid var(--border-color);
+        color: var(--text-muted);
+    }
+
+    .btn-danger-ghost:hover {
+        border-color: var(--danger);
+        color: var(--danger);
+        background: var(--danger-light);
     }
 
     .btn {
@@ -241,7 +304,6 @@
     }
 
     .btn-primary {
-        flex: 1;
         background: var(--primary);
         color: #fff;
     }
@@ -404,6 +466,19 @@
         border-left: 4px solid var(--primary);
         border-radius: 10px;
         padding: 12px 14px;
+        cursor: pointer;
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .item:hover {
+        border-top-color: var(--theme-accent-border);
+        border-right-color: var(--theme-accent-border);
+        border-bottom-color: var(--theme-accent-border);
+    }
+
+    .item:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--primary-light);
     }
 
     .item.is-overdue {
@@ -611,8 +686,14 @@
         <p>Was ist weg – und bei wem? Und was liegt hier, das jemand anderem gehört?</p>
     </header>
 
-    <form class="panel" id="form" novalidate>
-        <span class="panel-title" id="formTitle">Neuer Eintrag</span>
+    <div class="new-actions">
+        <button type="button" class="btn btn-primary" data-new="out">+ Ich verleihe was</button>
+        <button type="button" class="btn btn-primary" data-new="in">+ Ich habe was geliehen bekommen</button>
+    </div>
+
+    <dialog id="dialog" aria-labelledby="formTitle">
+    <form id="form" novalidate>
+        <h2 id="formTitle" tabindex="-1" autofocus>Neuer Eintrag</h2>
         <div class="tabs dir-switch" id="dirSwitch" role="group" aria-label="Richtung">
             <button type="button" class="tab" data-dir="out" aria-pressed="true">Von mir</button>
             <button type="button" class="tab" data-dir="in" aria-pressed="false">An mich</button>
@@ -657,10 +738,13 @@
         </div>
         <div class="form-error" id="formError" hidden></div>
         <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="submitBtn">+ Eintragen</button>
-            <button type="button" class="btn btn-ghost" id="cancelBtn" hidden>Abbrechen</button>
+            <button type="button" class="btn btn-danger-ghost" id="deleteBtn" hidden>Löschen</button>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" id="cancelBtn">Abbrechen</button>
+            <button type="submit" class="btn btn-primary" id="submitBtn">Eintragen</button>
         </div>
     </form>
+    </dialog>
 
     <datalist id="people"></datalist>
 
@@ -707,7 +791,8 @@
     const fSince = $('fSince'), fUntil = $('fUntil'), fNote = $('fNote');
     const fBiz = $('fBiz'), fFee = $('fFee'), fPaid = $('fPaid'), fPaidDate = $('fPaidDate'), payFields = $('payFields');
     const formTitle = $('formTitle'), formError = $('formError');
-    const submitBtn = $('submitBtn'), cancelBtn = $('cancelBtn');
+    const submitBtn = $('submitBtn'), cancelBtn = $('cancelBtn'), deleteBtn = $('deleteBtn');
+    const dialog = $('dialog');
     const dirSwitch = $('dirSwitch');
     const listEl = $('list'), tabsEl = $('tabs'), dirTabsEl = $('dirTabs'), statsEl = $('stats');
     const searchEl = $('search'), peopleEl = $('people');
@@ -893,8 +978,6 @@
     });
     fPaid.addEventListener('change', syncPayFields);
 
-    // Die gewählte Richtung bleibt nach dem Eintragen stehen, damit man
-    // mehrere geliehene Dinge hintereinander erfassen kann.
     function resetForm() {
         editingId = null;
         editingPaid = '';
@@ -903,10 +986,37 @@
         setFormDir(formDir);
         fSince.value = today();
         formTitle.textContent = 'Neuer Eintrag';
-        submitBtn.textContent = '+ Eintragen';
-        cancelBtn.hidden = true;
+        submitBtn.textContent = 'Eintragen';
+        deleteBtn.hidden = true;
         hideError();
     }
+
+    // Neuer Eintrag: die Richtung kommt vom gewählten Knopf, lässt sich im
+    // Dialog aber noch umstellen.
+    function openNew(dir) {
+        resetForm();
+        setFormDir(dir);
+        formTitle.textContent = dir === 'in' ? 'Ich habe was geliehen bekommen' : 'Ich verleihe was';
+        dialog.showModal();
+        fWhat.focus();
+    }
+
+    document.querySelector('.new-actions').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-new]');
+        if (btn) openNew(btn.dataset.new);
+    });
+
+    // Nach dem Schließen (auch per Esc) ist das Formular wieder leer.
+    dialog.addEventListener('close', resetForm);
+
+    // Klick auf den abgedunkelten Hintergrund schließt den Dialog – aber nur,
+    // wenn der Klick dort auch angefangen hat (nicht beim Markieren von Text).
+    let downOnBackdrop = false;
+    dialog.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dialog; });
+    dialog.addEventListener('click', (e) => {
+        if (e.target === dialog && downOnBackdrop) dialog.close();
+        downOnBackdrop = false;
+    });
 
     function showError(msg, fields) {
         formError.textContent = msg;
@@ -965,12 +1075,24 @@
             if (dirFilter !== 'all' && dirFilter !== data.dir) dirFilter = 'all';
         }
         save();
-        resetForm();
+        dialog.close();
         render();
-        fWhat.focus();
     });
 
-    cancelBtn.addEventListener('click', resetForm);
+    cancelBtn.addEventListener('click', () => dialog.close());
+
+    deleteBtn.addEventListener('click', () => {
+        const it = items.find((x) => x.id === editingId);
+        if (!it || !confirmDelete(it)) return;
+        items = items.filter((x) => x.id !== it.id);
+        save();
+        dialog.close();
+        render();
+    });
+
+    function confirmDelete(it) {
+        return confirm('„' + it.what + '“ (' + (it.dir === 'in' ? 'von ' : 'an ') + it.person + ') wirklich löschen?');
+    }
 
     $('quickDates').addEventListener('click', (e) => {
         const btn = e.target.closest('.chip');
@@ -1001,10 +1123,9 @@
         syncPayFields();
         formTitle.textContent = 'Eintrag bearbeiten';
         submitBtn.textContent = 'Speichern';
-        cancelBtn.hidden = false;
+        deleteBtn.hidden = false;
         hideError();
-        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        fWhat.focus({ preventScroll: true });
+        dialog.showModal();
     }
 
     /* ---------- Liste ---------- */
@@ -1094,7 +1215,7 @@
         const shown = items.filter((it) => matchesDir(it, dirFilter) && matchesFilter(it, filter) && matchesSearch(it, q)).sort(compare);
         if (!shown.length) {
             let msg;
-            if (!items.length) msg = 'Noch nichts eingetragen. Oben das erste verliehene Ding erfassen.';
+            if (!items.length) msg = 'Noch nichts eingetragen. Oben mit einem der beiden Knöpfe den ersten Eintrag anlegen.';
             else if (q) msg = 'Keine Treffer für „' + escapeHtml(searchEl.value.trim()) + '“.';
             else if (filter === 'overdue') msg = 'Nichts überfällig.';
             else if (filter === 'unpaid') msg = 'Alles bezahlt.';
@@ -1144,7 +1265,7 @@
             actions = '<button type="button" class="act-pay" data-act="pay">' + (isIn ? 'Bezahlt' : 'Geld erhalten') + '</button>' + actions;
         }
 
-        return '<div class="item ' + cls + '" data-id="' + escapeAttr(it.id) + '">' +
+        return '<div class="item ' + cls + '" data-id="' + escapeAttr(it.id) + '" tabindex="0">' +
             '<div class="item-head"><div>' +
                 '<div class="item-what">' + escapeHtml(it.what) + '</div>' +
                 '<div class="item-who">' + who + '</div>' +
@@ -1160,11 +1281,17 @@
     }
 
     listEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-act]');
-        if (!btn) return;
-        const id = btn.closest('.item').dataset.id;
+        const card = e.target.closest('.item');
+        if (!card) return;
+        const id = card.dataset.id;
         const it = items.find((x) => x.id === id);
         if (!it) return;
+        const btn = e.target.closest('button[data-act]');
+        // Klick auf den Eintrag selbst (nicht auf einen Knopf) öffnet ihn zum Bearbeiten.
+        if (!btn) {
+            startEdit(it);
+            return;
+        }
 
         switch (btn.dataset.act) {
             case 'return':
@@ -1175,11 +1302,6 @@
                 break;
             case 'pay':
                 it.paid = today();
-                if (editingId === id) {
-                    fPaid.checked = true;
-                    editingPaid = it.paid;
-                    syncPayFields();
-                }
                 break;
             case 'extend': {
                 const base = it.until && it.until > today() ? parseIso(it.until) : parseIso(today());
@@ -1191,13 +1313,21 @@
                 startEdit(it);
                 return;
             case 'delete':
-                if (!confirm('„' + it.what + '“ (' + (it.dir === 'in' ? 'von ' : 'an ') + it.person + ') wirklich löschen?')) return;
+                if (!confirmDelete(it)) return;
                 items = items.filter((x) => x.id !== id);
-                if (editingId === id) resetForm();
                 break;
         }
         save();
         render();
+    });
+
+    // Tastatur: Enter oder Leertaste auf einem markierten Eintrag öffnet ihn.
+    listEl.addEventListener('keydown', (e) => {
+        if (!e.target.classList || !e.target.classList.contains('item')) return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        const it = items.find((x) => x.id === e.target.dataset.id);
+        if (it) startEdit(it);
     });
 
     tabsEl.addEventListener('click', (e) => {
