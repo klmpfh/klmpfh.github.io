@@ -116,7 +116,8 @@
     }
 
     .field input,
-    .search input {
+    .search input,
+    .thing-input {
         width: 100%;
         background: var(--input-bg);
         border: 2px solid var(--border-color);
@@ -131,12 +132,14 @@
     }
 
     .field input::placeholder,
-    .search input::placeholder {
+    .search input::placeholder,
+    .thing-input::placeholder {
         color: var(--theme-gray-400);
     }
 
     .field input:focus,
-    .search input:focus {
+    .search input:focus,
+    .thing-input:focus {
         border-color: var(--primary);
         box-shadow: 0 0 0 3px var(--primary-light);
     }
@@ -168,6 +171,29 @@
     .chip:hover {
         border-color: var(--primary);
         color: var(--primary-strong);
+    }
+
+    .chip[aria-pressed="true"] {
+        border-color: var(--primary);
+        background: var(--primary-light);
+        color: var(--primary-strong);
+    }
+
+    .quick-dates[hidden] {
+        display: none;
+    }
+
+    .field-hint {
+        font-size: 12px;
+        margin-top: 6px;
+        line-height: 1.4;
+    }
+
+    .field-hint.warn {
+        color: var(--warning-text);
+        background: var(--warning-light);
+        border-radius: 6px;
+        padding: 6px 8px;
     }
 
     /* Bezahlung (Vermietung) */
@@ -274,10 +300,6 @@
         gap: 8px;
         margin-top: 16px;
         align-items: center;
-    }
-
-    .form-actions .spacer {
-        flex: 1;
     }
 
     .btn-danger-ghost {
@@ -643,6 +665,236 @@
         background: var(--danger-light);
     }
 
+    /* ---------- Meine Dinge (Disposition) ---------- */
+
+    .panel-head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        margin-bottom: 14px;
+    }
+
+    .panel-head .panel-title {
+        margin-bottom: 0;
+    }
+
+    .panel-head .summary {
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+
+    .spacer {
+        flex: 1;
+    }
+
+    .btn-small {
+        padding: 6px 11px;
+        font-size: 12px;
+    }
+
+    .dispo {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .dispo-scale,
+    .dispo-bar {
+        display: grid;
+        grid-template-columns: repeat(28, minmax(0, 1fr));
+        gap: 2px;
+    }
+
+    .dispo-scale {
+        font-size: 10.5px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        margin-bottom: -8px;
+    }
+
+    .dispo-scale span {
+        grid-column: span 7;
+        border-left: 1px solid var(--border-color);
+        padding-left: 4px;
+    }
+
+    .dispo-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .dispo-head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 8px;
+    }
+
+    .dispo-name {
+        font-weight: 700;
+        font-size: 14.5px;
+        color: var(--theme-text-strong);
+        overflow-wrap: anywhere;
+    }
+
+    .dispo-info {
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.4;
+    }
+
+    .dispo-info button {
+        border: none;
+        background: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .dispo-info button:hover {
+        color: var(--primary-strong);
+        text-decoration: underline;
+    }
+
+    .dispo-lend {
+        border: 1px solid var(--border-color);
+        background: var(--container-bg);
+        color: var(--text-muted);
+        border-radius: 7px;
+        padding: 4px 9px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .dispo-lend:hover {
+        border-color: var(--primary);
+        color: var(--primary-strong);
+    }
+
+    .badge.free {
+        background: var(--success-light);
+        color: var(--success);
+    }
+
+    .day {
+        height: 14px;
+        border-radius: 3px;
+        background: var(--input-bg);
+    }
+
+    .day.weekend {
+        background: var(--theme-gray-150);
+    }
+
+    .day.busy {
+        background: var(--primary);
+    }
+
+    .day.planned {
+        background: var(--theme-accent-border);
+    }
+
+    .day.overdue {
+        background: var(--warning);
+    }
+
+    .day.conflict {
+        background: repeating-linear-gradient(45deg, var(--danger) 0 3px, var(--theme-text-strong) 3px 6px);
+    }
+
+    .dispo-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 14px;
+    }
+
+    .dispo-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .dispo-legend .day {
+        width: 12px;
+        height: 12px;
+        display: inline-block;
+    }
+
+    /* ---------- Dinge verwalten ---------- */
+
+    .dialog-text {
+        font-size: 13px;
+        color: var(--text-muted);
+        line-height: 1.45;
+        margin-bottom: 14px;
+    }
+
+    .thing-add {
+        display: flex;
+        gap: 8px;
+    }
+
+    .thing-add .thing-input {
+        flex: 1;
+    }
+
+    .thing-suggest {
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+
+    .thing-suggest .quick-dates {
+        margin-top: 4px;
+    }
+
+    .thing-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 14px;
+    }
+
+    .thing-list li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .thing-list .thing-input {
+        flex: 1;
+        min-height: 38px;
+        padding: 7px 10px;
+    }
+
+    .thing-del {
+        flex-shrink: 0;
+        width: 38px;
+        height: 38px;
+        border: 1px solid var(--border-color);
+        background: transparent;
+        color: var(--text-muted);
+        border-radius: 8px;
+        font-size: 17px;
+        cursor: pointer;
+    }
+
+    .thing-del:hover {
+        border-color: var(--danger);
+        color: var(--danger);
+        background: var(--danger-light);
+    }
+
     .empty-hint {
         text-align: center;
         color: var(--text-muted);
@@ -702,6 +954,8 @@
             <div class="field wide">
                 <label for="fWhat">Was</label>
                 <input id="fWhat" type="text" placeholder="z. B. Bohrmaschine, „Der Name des Windes“, 20 €" autocomplete="off">
+                <div class="quick-dates" id="thingChips" hidden></div>
+                <div class="field-hint warn" id="fWhatHint" hidden></div>
             </div>
             <div class="field wide">
                 <label for="fPerson" id="fPersonLabel">An wen</label>
@@ -751,6 +1005,37 @@
     <div class="stats" id="stats"></div>
 
     <div class="panel">
+        <div class="panel-head">
+            <span class="panel-title">Meine Dinge</span>
+            <span class="summary" id="dispoSummary"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost btn-small" id="thingsBtn">Dinge verwalten</button>
+        </div>
+        <div id="dispo"></div>
+    </div>
+
+    <dialog id="thingsDialog" aria-labelledby="thingsTitle">
+    <form id="thingsForm" novalidate>
+        <h2 id="thingsTitle" tabindex="-1" autofocus>Meine Dinge</h2>
+        <p class="dialog-text">Dinge, die du öfter verleihst. Beim Verleihen kannst du sie mit einem Klick auswählen (eigener Text geht trotzdem), und unter „Meine Dinge“ siehst du, was gerade da ist und wann es weg ist.</p>
+        <div class="thing-add">
+            <input class="thing-input" id="thingNew" type="text" placeholder="z. B. Bohrmaschine" autocomplete="off" aria-label="Neues Ding">
+            <button type="submit" class="btn btn-primary">Hinzufügen</button>
+        </div>
+        <div class="form-error" id="thingError" hidden></div>
+        <div class="thing-suggest" id="thingSuggest" hidden>
+            Schon öfter verliehen:
+            <div class="quick-dates" id="thingSuggestChips"></div>
+        </div>
+        <ul class="thing-list" id="thingList"></ul>
+        <div class="form-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-primary" id="thingsDone">Fertig</button>
+        </div>
+    </form>
+    </dialog>
+
+    <div class="panel">
         <div class="toolbar">
             <div class="tabs" id="dirTabs" role="group" aria-label="Richtung filtern"></div>
             <div class="tabs" id="tabs" role="group" aria-label="Status filtern"></div>
@@ -763,7 +1048,7 @@
 
     <div class="panel">
         <span class="panel-title">Backup</span>
-        <p class="backup-text">„Backup herunterladen“ speichert alle Einträge als Datei auf deinem Gerät (meist im Ordner Downloads). Mit „Backup einlesen“ wählst du so eine Datei wieder aus – auch auf einem anderen Gerät. Die Einträge werden dabei mit den vorhandenen zusammengeführt, nichts wird gelöscht.</p>
+        <p class="backup-text">„Backup herunterladen“ speichert alle Einträge und deine Dinge als Datei auf deinem Gerät (meist im Ordner Downloads). Mit „Backup einlesen“ wählst du so eine Datei wieder aus – auch auf einem anderen Gerät. Die Einträge werden dabei mit den vorhandenen zusammengeführt, nichts wird gelöscht.</p>
         <div class="backup-actions">
             <button type="button" class="btn btn-primary" id="exportBtn">Backup herunterladen</button>
             <button type="button" class="btn btn-ghost" id="importBtn">Backup einlesen</button>
@@ -780,6 +1065,8 @@
     // Schlüssel bewusst unverändert vom ursprünglichen Seitennamen, damit
     // bereits gespeicherte Einträge nach dem Umbenennen erhalten bleiben.
     const STORE_KEY = 'klmpfh-verliehen';
+    // Häufig verliehene Dinge ("Meine Dinge"): [{ id, name }]
+    const THINGS_KEY = 'klmpfh-verliehen-dinge';
 
     // Aufräumen: eine frühere Version hat sich hier den Zeitpunkt des
     // letzten Backups gemerkt – das wird nicht mehr im Browser gespeichert.
@@ -799,6 +1086,7 @@
 
     // Richtung eines Eintrags: "out" = von mir verliehen, "in" = an mich verliehen.
     let items = load();
+    let things = loadThings();
     let filter = 'open';
     let dirFilter = 'all';
     let formDir = 'out';
@@ -832,16 +1120,32 @@
             since: it.since || '', until: it.until || '', returned: it.returned || '', note: it.note || '',
             business,
             fee: business && Number.isFinite(it.fee) ? it.fee : null,
-            paid: business && typeof it.paid === 'string' ? it.paid : ''
+            paid: business && typeof it.paid === 'string' ? it.paid : '',
+            // Verknüpfung mit einem Ding aus "Meine Dinge" (nur bei "Von mir").
+            thing: dir === 'out' && typeof it.thing === 'string' ? it.thing : ''
         };
     }
 
     function save() {
         try {
             localStorage.setItem(STORE_KEY, JSON.stringify(items));
+            localStorage.setItem(THINGS_KEY, JSON.stringify(things));
         } catch (e) {
             alert('Speichern im Browser nicht möglich (privater Modus?). Bitte Backup exportieren.');
         }
+    }
+
+    function loadThings() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(THINGS_KEY) || '[]');
+            return Array.isArray(raw) ? raw.filter(isValidThing).map((t) => ({ id: t.id, name: t.name })) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function isValidThing(t) {
+        return t && typeof t === 'object' && typeof t.id === 'string' && typeof t.name === 'string' && t.name.trim() !== '';
     }
 
     function isValidItem(it) {
@@ -954,13 +1258,116 @@
         return { cls: 'unpaid', text: amount + (it.dir === 'in' ? 'zu zahlen' : 'ausstehend') };
     }
 
+    /* ---------- Meine Dinge: Belegung ---------- */
+
+    const FOREVER = '9999-12-31';
+    const DISPO_DAYS = 28;
+
+    function norm(s) {
+        return String(s || '').trim().toLowerCase();
+    }
+
+    function sortedThings() {
+        return [...things].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    }
+
+    function thingByName(name) {
+        const n = norm(name);
+        return n ? things.find((t) => norm(t.name) === n) : undefined;
+    }
+
+    // Gehört ein Eintrag zu diesem Ding? Über die gespeicherte Verknüpfung –
+    // oder, falls es die nicht (mehr) gibt, über den gleichen Namen.
+    function belongsTo(it, t) {
+        if (it.dir !== 'out') return false;
+        if (it.thing && things.some((x) => x.id === it.thing)) return it.thing === t.id;
+        return norm(it.what) === norm(t.name);
+    }
+
+    // Zeitraum, in dem das Ding weg ist (Tage einschließlich). Ohne Frist oder
+    // überfällig: weg, bis es zurück ist – also auf unbestimmte Zeit.
+    function span(it) {
+        const start = it.since || today();
+        const end = !it.until || it.until < today() ? FOREVER : it.until;
+        return { start, end };
+    }
+
+    // Überschneiden sich zwei Zeiträume? Ein gemeinsamer Übergabetag (der eine
+    // bringt es zurück, der andere holt es ab) zählt nicht.
+    function clash(a, b) {
+        if (a.start > b.end || b.start > a.end) return false;
+        if (a.end === b.start && a.start < a.end && b.start < b.end) return false;
+        if (b.end === a.start && b.start < b.end && a.start < a.end) return false;
+        return true;
+    }
+
+    // Noch nicht zurückgegebene Einträge eines Dings, nach Beginn sortiert.
+    function bookingsOf(t) {
+        return items.filter((it) => !it.returned && belongsTo(it, t))
+            .sort((a, b) => (a.since || '').localeCompare(b.since || ''));
+    }
+
+    function shortDate(s) {
+        const [, m, d] = s.split('-');
+        return d + '.' + m + '.';
+    }
+
+    function spanText(it) {
+        if (statusOf(it) === 'overdue') return 'seit ' + shortDate(it.since) + ', überfällig seit ' + shortDate(it.until);
+        if (!it.until) return (it.since > today() ? 'ab ' : 'seit ') + shortDate(it.since) + ', ohne Frist';
+        return shortDate(it.since) + '–' + shortDate(it.until);
+    }
+
     /* ---------- Formular ---------- */
 
     function setFormDir(dir) {
         formDir = dir;
         dirSwitch.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dir === dir)));
         fPersonLabel.textContent = dir === 'in' ? 'Von wem' : 'An wen';
+        syncThingChips();
     }
+
+    // Schnellauswahl aus "Meine Dinge" – nur beim Verleihen.
+    function syncThingChips() {
+        const chips = $('thingChips');
+        const show = formDir === 'out' && things.length > 0;
+        chips.hidden = !show;
+        if (show) {
+            const cur = norm(fWhat.value);
+            chips.innerHTML = sortedThings().map((t) =>
+                '<button type="button" class="chip" data-thing="' + escapeAttr(t.id) + '" aria-pressed="' + (norm(t.name) === cur) + '">' +
+                escapeHtml(t.name) + '</button>').join('');
+        }
+        syncConflictHint();
+    }
+
+    // Warnt, wenn das gewählte Ding im Zeitraum schon anderweitig weg ist.
+    function syncConflictHint() {
+        const hint = $('fWhatHint');
+        const t = formDir === 'out' ? thingByName(fWhat.value) : undefined;
+        const mine = { start: fSince.value || today(), end: fUntil.value || FOREVER };
+        const others = t ? bookingsOf(t).filter((it) => it.id !== editingId && clash(mine, span(it))) : [];
+        hint.hidden = !others.length;
+        if (others.length) {
+            hint.textContent = 'Achtung: „' + t.name + '“ ist in dem Zeitraum schon weg – ' +
+                others.map((it) => 'bei ' + it.person + ' (' + spanText(it) + ')').join(', ') + '.';
+        }
+    }
+
+    $('thingChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip[data-thing]');
+        if (!btn) return;
+        const t = things.find((x) => x.id === btn.dataset.thing);
+        if (!t) return;
+        fWhat.value = t.name;
+        fWhat.classList.remove('invalid');
+        syncThingChips();
+        fPerson.focus();
+    });
+
+    fWhat.addEventListener('input', syncThingChips);
+    fSince.addEventListener('change', syncConflictHint);
+    fUntil.addEventListener('change', syncConflictHint);
 
     dirSwitch.addEventListener('click', (e) => {
         const btn = e.target.closest('.tab');
@@ -989,16 +1396,21 @@
         submitBtn.textContent = 'Eintragen';
         deleteBtn.hidden = true;
         hideError();
+        syncThingChips();
     }
 
     // Neuer Eintrag: die Richtung kommt vom gewählten Knopf, lässt sich im
     // Dialog aber noch umstellen.
-    function openNew(dir) {
+    function openNew(dir, what) {
         resetForm();
         setFormDir(dir);
         formTitle.textContent = dir === 'in' ? 'Ich habe was geliehen bekommen' : 'Ich verleihe was';
+        if (what) {
+            fWhat.value = what;
+            syncThingChips();
+        }
         dialog.showModal();
-        fWhat.focus();
+        (what ? fPerson : fWhat).focus();
     }
 
     document.querySelector('.new-actions').addEventListener('click', (e) => {
@@ -1011,11 +1423,13 @@
 
     // Klick auf den abgedunkelten Hintergrund schließt den Dialog – aber nur,
     // wenn der Klick dort auch angefangen hat (nicht beim Markieren von Text).
-    let downOnBackdrop = false;
-    dialog.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dialog; });
-    dialog.addEventListener('click', (e) => {
-        if (e.target === dialog && downOnBackdrop) dialog.close();
-        downOnBackdrop = false;
+    document.querySelectorAll('dialog').forEach((dlg) => {
+        let downOnBackdrop = false;
+        dlg.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dlg; });
+        dlg.addEventListener('click', (e) => {
+            if (e.target === dlg && downOnBackdrop) dlg.close();
+            downOnBackdrop = false;
+        });
     });
 
     function showError(msg, fields) {
@@ -1046,8 +1460,17 @@
             business,
             fee,
             // Beim Setzen des Hakens wird das Datum automatisch gemerkt.
-            paid: business && fPaid.checked ? (editingPaid || today()) : ''
+            paid: business && fPaid.checked ? (editingPaid || today()) : '',
+            thing: ''
         };
+        if (data.dir === 'out') {
+            const t = thingByName(data.what);
+            const prev = editingId ? items.find((x) => x.id === editingId) : null;
+            // Verknüpfung behalten, wenn der Text unverändert ist (z. B. nach
+            // dem Umbenennen des Dings).
+            if (t) data.thing = t.id;
+            else if (prev && prev.thing && prev.what === data.what) data.thing = prev.thing;
+        }
 
         const missing = [];
         if (!data.what) missing.push(fWhat);
@@ -1099,6 +1522,7 @@
         if (!btn) return;
         if (btn.hasAttribute('data-clear')) {
             fUntil.value = '';
+            syncConflictHint();
             return;
         }
         const base = parseIso(fSince.value || today());
@@ -1106,6 +1530,7 @@
         if (btn.dataset.months) base.setMonth(base.getMonth() + Number(btn.dataset.months));
         fUntil.value = toIso(base);
         fUntil.classList.remove('invalid');
+        syncConflictHint();
     });
 
     function startEdit(it) {
@@ -1121,6 +1546,7 @@
         fPaid.checked = !!it.paid;
         editingPaid = it.paid || '';
         syncPayFields();
+        syncThingChips();
         formTitle.textContent = 'Eintrag bearbeiten';
         submitBtn.textContent = 'Speichern';
         deleteBtn.hidden = false;
@@ -1205,6 +1631,8 @@
                 f.label + '<span class="count">' + n + '</span></button>';
         }).join('');
 
+        renderDispo();
+
         // Namen für die Autovervollständigung
         const names = new Set();
         items.forEach((it) => { if (it.person) names.add(it.person); });
@@ -1228,6 +1656,215 @@
         }
         listEl.innerHTML = shown.map(itemHtml).join('');
     }
+
+    function renderDispo() {
+        const box = $('dispo');
+        const summary = $('dispoSummary');
+        if (!things.length) {
+            summary.textContent = '';
+            box.innerHTML = '<div class="empty-hint">Lege die Dinge an, die du öfter verleihst – dann siehst du hier, ' +
+                'was gerade da ist und was wann weg ist.</div>';
+            return;
+        }
+        const t0 = today();
+        const days = [];
+        const d = parseIso(t0);
+        for (let i = 0; i < DISPO_DAYS; i++) {
+            days.push({ iso: toIso(d), wd: d.getDay() });
+            d.setDate(d.getDate() + 1);
+        }
+        const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+        const link = (it, html) => '<button type="button" data-edit="' + escapeAttr(it.id) + '">' + html + '</button>';
+
+        let free = 0;
+        const rows = sortedThings().map((t) => {
+            const spans = bookingsOf(t).map((it) => ({ it, sp: span(it) }));
+            const now = spans.filter((x) => x.sp.start <= t0 && t0 <= x.sp.end).map((x) => x.it);
+            const next = spans.filter((x) => x.sp.start > t0).map((x) => x.it);
+
+            let badge, info;
+            if (now.length) {
+                const cur = now[0];
+                badge = statusOf(cur) === 'overdue'
+                    ? '<span class="badge overdue">überfällig</span>'
+                    : '<span class="badge">weg</span>';
+                info = now.map((it) => link(it, 'bei <b>' + escapeHtml(it.person) + '</b> · ' + spanText(it))).join(', ');
+            } else {
+                free++;
+                badge = '<span class="badge free">da</span>';
+                info = 'gerade da';
+            }
+            if (next.length) {
+                info += ' · danach ' + next.map((it) => link(it, escapeHtml(it.person) + ' ' + spanText(it))).join(', ');
+            }
+
+            const cells = days.map((day) => {
+                const on = spans.filter((x) => x.sp.start <= day.iso && day.iso <= x.sp.end);
+                let cls = day.wd === 0 || day.wd === 6 ? 'weekend' : '';
+                let who = 'frei';
+                if (on.length) {
+                    let conflict = false;
+                    for (let i = 0; i < on.length && !conflict; i++) {
+                        for (let j = i + 1; j < on.length; j++) {
+                            if (clash(on[i].sp, on[j].sp)) { conflict = true; break; }
+                        }
+                    }
+                    const first = on[0].it;
+                    cls = conflict ? 'conflict'
+                        : statusOf(first) === 'overdue' ? 'overdue'
+                        : first.since > t0 ? 'planned' : 'busy';
+                    who = on.map((x) => 'bei ' + x.it.person).join(', ') + (conflict ? ' – doppelt belegt!' : '');
+                }
+                return '<span class="day ' + cls + '" title="' + escapeAttr(WD[day.wd] + ' ' + shortDate(day.iso) + ': ' + who) + '"></span>';
+            }).join('');
+
+            return '<div class="dispo-row">' +
+                '<div class="dispo-head">' +
+                    '<span class="dispo-name">' + escapeHtml(t.name) + '</span>' + badge +
+                    '<span class="spacer"></span>' +
+                    '<button type="button" class="dispo-lend" data-lend="' + escapeAttr(t.id) + '">+ Verleihen</button>' +
+                '</div>' +
+                '<div class="dispo-info">' + info + '</div>' +
+                '<div class="dispo-bar">' + cells + '</div>' +
+            '</div>';
+        }).join('');
+
+        const scale = '<div class="dispo-scale">' + [0, 7, 14, 21].map((i) =>
+            '<span>' + (i === 0 ? 'heute' : shortDate(days[i].iso)) + '</span>').join('') + '</div>';
+        const legend = '<div class="dispo-legend">' +
+            '<span><i class="day busy"></i>weg</span>' +
+            '<span><i class="day planned"></i>vorgemerkt</span>' +
+            '<span><i class="day overdue"></i>überfällig</span>' +
+            '<span><i class="day conflict"></i>doppelt belegt</span>' +
+            '<span><i class="day"></i>frei</span></div>';
+
+        summary.textContent = free + ' von ' + things.length + ' da';
+        box.innerHTML = '<div class="dispo">' + scale + rows + '</div>' + legend;
+    }
+
+    $('dispo').addEventListener('click', (e) => {
+        const lend = e.target.closest('[data-lend]');
+        if (lend) {
+            const t = things.find((x) => x.id === lend.dataset.lend);
+            if (t) openNew('out', t.name);
+            return;
+        }
+        const edit = e.target.closest('[data-edit]');
+        if (edit) {
+            const it = items.find((x) => x.id === edit.dataset.edit);
+            if (it) startEdit(it);
+        }
+    });
+
+    /* ---------- Dinge verwalten ---------- */
+
+    const thingsDialog = $('thingsDialog');
+    const thingNew = $('thingNew'), thingError = $('thingError');
+
+    function showThingError(msg) {
+        thingError.textContent = msg;
+        thingError.hidden = !msg;
+    }
+
+    function renderThings() {
+        $('thingList').innerHTML = sortedThings().map((t) =>
+            '<li><input class="thing-input" type="text" value="' + escapeAttr(t.name) + '" data-id="' + escapeAttr(t.id) + '" autocomplete="off" aria-label="Name">' +
+            '<button type="button" class="thing-del" data-del="' + escapeAttr(t.id) + '" aria-label="' + escapeAttr(t.name) + ' entfernen" title="Entfernen">×</button></li>'
+        ).join('');
+
+        // Vorschläge: was du schon mindestens zweimal verliehen hast.
+        const counts = new Map();
+        items.forEach((it) => {
+            if (it.dir !== 'out' || thingByName(it.what)) return;
+            const k = norm(it.what);
+            const c = counts.get(k) || { name: it.what.trim(), n: 0 };
+            c.n++;
+            counts.set(k, c);
+        });
+        const sugg = [...counts.values()].filter((c) => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 8);
+        $('thingSuggest').hidden = !sugg.length;
+        $('thingSuggestChips').innerHTML = sugg.map((c) =>
+            '<button type="button" class="chip" data-suggest="' + escapeAttr(c.name) + '">+ ' + escapeHtml(c.name) + '</button>').join('');
+    }
+
+    function addThing(name) {
+        name = name.trim();
+        if (!name) return false;
+        if (thingByName(name)) {
+            showThingError('„' + name + '“ gibt es schon.');
+            return false;
+        }
+        things.push({ id: newId(), name });
+        save();
+        renderThings();
+        render();
+        return true;
+    }
+
+    $('thingsBtn').addEventListener('click', () => {
+        showThingError('');
+        thingNew.value = '';
+        renderThings();
+        thingsDialog.showModal();
+        if (!things.length) thingNew.focus();
+    });
+
+    $('thingsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        showThingError('');
+        if (addThing(thingNew.value)) thingNew.value = '';
+        thingNew.focus();
+    });
+
+    $('thingSuggestChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-suggest]');
+        if (!btn) return;
+        showThingError('');
+        addThing(btn.dataset.suggest);
+    });
+
+    $('thingList').addEventListener('change', (e) => {
+        const input = e.target.closest('.thing-input');
+        if (!input) return;
+        const t = things.find((x) => x.id === input.dataset.id);
+        if (!t) return;
+        const name = input.value.trim();
+        const dup = thingByName(name);
+        showThingError('');
+        if (!name || (dup && dup.id !== t.id)) {
+            if (name) showThingError('„' + name + '“ gibt es schon.');
+            input.value = t.name;
+            return;
+        }
+        // Einträge, die bisher nur über den Namen dazugehörten, bekommen die
+        // feste Verknüpfung, damit sie nach dem Umbenennen dabei bleiben.
+        items.forEach((it) => {
+            if (it.dir === 'out' && !it.thing && belongsTo(it, t)) it.thing = t.id;
+        });
+        t.name = name;
+        save();
+        render();
+    });
+
+    $('thingList').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.classList.contains('thing-input')) {
+            e.preventDefault();
+            e.target.blur();
+        }
+    });
+
+    $('thingList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del]');
+        if (!btn) return;
+        // Die Einträge bleiben erhalten, sie tauchen nur nicht mehr unter
+        // "Meine Dinge" auf.
+        things = things.filter((x) => x.id !== btn.dataset.del);
+        save();
+        renderThings();
+        render();
+    });
+
+    $('thingsDone').addEventListener('click', () => thingsDialog.close());
 
     function stat(value, label, cls) {
         return '<div class="stat ' + cls + '"><div class="stat-value">' + value + '</div><div class="stat-label">' + label + '</div></div>';
@@ -1354,7 +1991,7 @@
     // Tab anzuzeigen.
     $('exportBtn').addEventListener('click', () => {
         const now = new Date();
-        const json = JSON.stringify({ app: 'gone', version: 3, exported: now.toISOString(), items }, null, 2);
+        const json = JSON.stringify({ app: 'gone', version: 4, exported: now.toISOString(), items, things }, null, 2);
         const blob = new Blob([json], { type: 'application/octet-stream' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1373,15 +2010,16 @@
         const file = e.target.files[0];
         e.target.value = '';
         if (!file) return;
-        let incoming;
+        let incoming, incomingThings;
         try {
             const data = JSON.parse(await file.text());
             incoming = (Array.isArray(data) ? data : data.items || []).map(normalize).filter(isValidItem);
+            incomingThings = (Array.isArray(data) || !Array.isArray(data.things) ? [] : data.things).filter(isValidThing);
         } catch (err) {
             alert('Die Datei konnte nicht gelesen werden.');
             return;
         }
-        if (!incoming.length) {
+        if (!incoming.length && !incomingThings.length) {
             alert('In der Datei wurden keine Einträge gefunden.');
             return;
         }
@@ -1393,9 +2031,23 @@
             byId.set(it.id, it);
         });
         items = [...byId.values()];
+        // Dinge: gleiche ID → Name aus dem Backup; gleicher Name → nicht doppelt anlegen.
+        let thingsAdded = 0;
+        incomingThings.forEach((t) => {
+            const same = things.find((x) => x.id === t.id);
+            const name = t.name.trim();
+            if (same) {
+                const dup = thingByName(name);
+                if (!dup || dup.id === same.id) same.name = name;
+            } else if (!thingByName(name)) {
+                things.push({ id: t.id, name });
+                thingsAdded++;
+            }
+        });
         save();
         render();
-        alert('Backup eingelesen: ' + plural(added, 'neuer Eintrag', 'neue Einträge') + ', ' + updated + ' aktualisiert.');
+        alert('Backup eingelesen: ' + plural(added, 'neuer Eintrag', 'neue Einträge') + ', ' + updated + ' aktualisiert' +
+            (thingsAdded ? ', ' + plural(thingsAdded, 'neues Ding', 'neue Dinge') : '') + '.');
     });
 
     // Bei Tageswechsel (Tab lange offen) Status neu berechnen.
