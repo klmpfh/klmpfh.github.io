@@ -117,7 +117,8 @@
 
     .field input,
     .search input,
-    .thing-input {
+    .thing-input,
+    .range-input {
         width: 100%;
         background: var(--input-bg);
         border: 2px solid var(--border-color);
@@ -139,7 +140,8 @@
 
     .field input:focus,
     .search input:focus,
-    .thing-input:focus {
+    .thing-input:focus,
+    .range-input:focus {
         border-color: var(--primary);
         box-shadow: 0 0 0 3px var(--primary-light);
     }
@@ -778,6 +780,56 @@
         grid-column: span 7;
         border-left: 1px solid var(--border-color);
         padding-left: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+    }
+
+    /* Zeitraum prüfen */
+    .dispo-range {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+        margin-bottom: 14px;
+    }
+
+    .dispo-range[hidden] {
+        display: none;
+    }
+
+    .dispo-range-label {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--text-color);
+    }
+
+    .dispo-range-inputs {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text-muted);
+    }
+
+    .range-input {
+        width: auto;
+        min-height: 36px;
+        padding: 6px 8px;
+        font-size: 13.5px;
+    }
+
+    #rangeHint {
+        margin: -6px 0 14px;
+    }
+
+    /* Tage außerhalb des gefragten Zeitraums nur blass als Umfeld */
+    .day.outside {
+        opacity: 0.35;
+    }
+
+    /* Freie Tage im gefragten Zeitraum */
+    .day.open-range {
+        background: var(--success-light);
+        box-shadow: inset 0 0 0 1px var(--success);
     }
 
     .dispo-row {
@@ -1076,6 +1128,16 @@
             <button type="button" class="btn btn-ghost btn-small" id="thingsBtn">Dinge verwalten</button>
         </div>
         <div class="panel-body" id="dispoBody">
+            <div class="dispo-range" id="dispoRange" hidden>
+                <span class="dispo-range-label">Frei im Zeitraum?</span>
+                <span class="dispo-range-inputs">
+                    <input class="range-input" id="rangeFrom" type="date" aria-label="Zeitraum von">
+                    <span aria-hidden="true">–</span>
+                    <input class="range-input" id="rangeTo" type="date" aria-label="Zeitraum bis">
+                </span>
+                <button type="button" class="chip" id="rangeClear" hidden>Zurücksetzen</button>
+            </div>
+            <div class="field-hint warn" id="rangeHint" hidden></div>
             <div id="dispo"></div>
         </div>
     </div>
@@ -1523,11 +1585,17 @@
     }
 
     // Neuer Eintrag: die Richtung kommt vom gewählten Knopf, lässt sich im
-    // Dialog aber noch umstellen. thingId wählt ein Ding schon vor.
-    function openNew(dir, thingId) {
+    // Dialog aber noch umstellen. thingId wählt ein Ding schon vor, range
+    // ({ start, end }) übernimmt einen gerade geprüften Zeitraum.
+    function openNew(dir, thingId, range) {
         resetForm();
         if (thingId) formThings.add(thingId);
         setFormDir(dir);
+        if (range) {
+            fSince.value = range.start;
+            fUntil.value = range.end;
+            syncConflictHint();
+        }
         formTitle.textContent = dir === 'in' ? 'Ich habe was geliehen bekommen' : 'Ich verleihe was';
         dialog.showModal();
         (thingId ? fPerson : fWhat).focus();
@@ -1783,22 +1851,91 @@
         listEl.innerHTML = shown.map(itemHtml).join('');
     }
 
+    /* Zeitraum prüfen: "Ist das Ding vom … bis … frei?" Wird nicht
+       gespeichert – das ist eine schnelle Frage, keine Einstellung. */
+
+    const rangeFrom = $('rangeFrom'), rangeTo = $('rangeTo');
+    const RANGE_PAD = 3;          // Tage Umfeld vor und nach dem Zeitraum
+    const RANGE_MAX_DAYS = 366;
+
+    // Liefert { start, end }, null (kein Zeitraum) oder { error }.
+    function currentRange() {
+        let start = rangeFrom.value, end = rangeTo.value;
+        if (!start && !end) return null;
+        const t0 = today();
+        if (!start) start = t0;
+        if (!end) end = start;
+        if (end < start) return { error: '„Bis“ liegt vor „Von“.' };
+        if (end < t0) return { error: 'Der Zeitraum liegt in der Vergangenheit.' };
+        if (start < t0) start = t0;
+        if (daysBetween(start, end) >= RANGE_MAX_DAYS) return { error: 'Bitte einen Zeitraum von höchstens einem Jahr wählen.' };
+        return { start, end };
+    }
+
+    rangeFrom.addEventListener('change', () => {
+        // Bequem: "Bis" zieht mit, damit der Kalender gleich beim richtigen Monat aufgeht.
+        if (rangeFrom.value && (!rangeTo.value || rangeTo.value < rangeFrom.value)) rangeTo.value = rangeFrom.value;
+        renderDispo();
+    });
+    rangeTo.addEventListener('change', renderDispo);
+    $('rangeClear').addEventListener('click', () => {
+        rangeFrom.value = '';
+        rangeTo.value = '';
+        renderDispo();
+        rangeFrom.focus();
+    });
+
+    // Beschriftung der Zeitachse: alle "step" Tage ein Datum.
+    function scaleStep(n) {
+        if (n <= 7) return 1;
+        if (n <= 14) return 2;
+        if (n <= 35) return 7;
+        if (n <= 98) return 14;
+        return 30;
+    }
+
     function renderDispo() {
         const box = $('dispo');
         const summary = $('dispoSummary');
+        const rangeHint = $('rangeHint');
+        $('dispoRange').hidden = !things.length;
         if (!things.length) {
             summary.textContent = '';
+            rangeHint.hidden = true;
             box.innerHTML = '<div class="empty-hint">Lege die Dinge an, die du öfter verleihst – dann siehst du hier, ' +
                 'was gerade da ist und was wann weg ist.</div>';
             return;
         }
         const t0 = today();
+        rangeFrom.min = t0;
+        rangeTo.min = rangeFrom.value && rangeFrom.value > t0 ? rangeFrom.value : t0;
+        $('rangeClear').hidden = !rangeFrom.value && !rangeTo.value;
+
+        let range = currentRange();
+        rangeHint.hidden = !(range && range.error);
+        if (range && range.error) {
+            rangeHint.textContent = range.error;
+            range = null;
+        }
+
+        // Angezeigte Tage: ohne Zeitraum die nächsten vier Wochen, sonst der
+        // Zeitraum mit ein paar Tagen Umfeld (aber nicht vor heute).
+        let winStart = t0, winDays = DISPO_DAYS;
+        if (range) {
+            const s = parseIso(range.start);
+            s.setDate(s.getDate() - RANGE_PAD);
+            winStart = toIso(s) < t0 ? t0 : toIso(s);
+            winDays = daysBetween(winStart, range.end) + 1 + RANGE_PAD;
+        }
         const days = [];
-        const d = parseIso(t0);
-        for (let i = 0; i < DISPO_DAYS; i++) {
-            days.push({ iso: toIso(d), wd: d.getDay() });
+        const d = parseIso(winStart);
+        for (let i = 0; i < winDays; i++) {
+            const iso = toIso(d);
+            days.push({ iso, wd: d.getDay(), outside: !!range && (iso < range.start || iso > range.end) });
             d.setDate(d.getDate() + 1);
         }
+        const gap = winDays <= 45 ? 2 : winDays <= 100 ? 1 : 0;
+        const gridStyle = 'grid-template-columns:repeat(' + winDays + ',minmax(0,1fr));gap:' + gap + 'px';
         const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
         const link = (it, html) => '<button type="button" data-edit="' + escapeAttr(it.id) + '">' + html + '</button>';
 
@@ -1809,7 +1946,24 @@
             const next = spans.filter((x) => x.sp.start > t0).map((x) => x.it);
 
             let badge, info;
-            if (now.length) {
+            if (range) {
+                const hits = spans.filter((x) => clash(range, x.sp)).map((x) => x.it);
+                if (hits.length) {
+                    badge = '<span class="badge overdue">belegt</span>';
+                    info = 'im Zeitraum weg: ' + hits.map((it) => link(it, 'bei <b>' + escapeHtml(it.person) + '</b> · ' + spanText(it))).join(', ');
+                } else {
+                    free++;
+                    badge = '<span class="badge free">frei</span>';
+                    // Umfeld: wer es direkt davor hat und wer direkt danach.
+                    const before = spans.filter((x) => x.sp.end < range.start || (x.sp.end === range.start && !clash(range, x.sp)))
+                        .sort((a, b) => b.sp.end.localeCompare(a.sp.end))[0];
+                    const after = spans.filter((x) => x.sp.start > range.end || (x.sp.start === range.end && !clash(range, x.sp)))
+                        .sort((a, b) => a.sp.start.localeCompare(b.sp.start))[0];
+                    info = 'im Zeitraum frei';
+                    if (before) info += ' · davor ' + link(before.it, escapeHtml(before.it.person) + ' bis ' + shortDate(before.sp.end));
+                    if (after) info += ' · danach ' + link(after.it, escapeHtml(after.it.person) + ' ab ' + shortDate(after.sp.start));
+                }
+            } else if (now.length) {
                 const cur = now[0];
                 badge = statusOf(cur) === 'overdue'
                     ? '<span class="badge overdue">überfällig</span>'
@@ -1820,14 +1974,16 @@
                 badge = '<span class="badge free">da</span>';
                 info = 'gerade da';
             }
-            if (next.length) {
+            if (!range && next.length) {
                 info += ' · danach ' + next.map((it) => link(it, escapeHtml(it.person) + ' ' + spanText(it))).join(', ');
             }
 
             const cells = days.map((day) => {
                 const on = spans.filter((x) => x.sp.start <= day.iso && day.iso <= x.sp.end);
                 let cls = day.wd === 0 || day.wd === 6 ? 'weekend' : '';
+                const outside = day.outside ? ' outside' : '';
                 let who = 'frei';
+                if (range && !day.outside) cls = 'open-range';
                 if (on.length) {
                     let conflict = false;
                     for (let i = 0; i < on.length && !conflict; i++) {
@@ -1841,7 +1997,7 @@
                         : first.since > t0 ? 'planned' : 'busy';
                     who = on.map((x) => 'bei ' + x.it.person).join(', ') + (conflict ? ' – doppelt belegt!' : '');
                 }
-                return '<span class="day ' + cls + '" title="' + escapeAttr(WD[day.wd] + ' ' + shortDate(day.iso) + ': ' + who) + '"></span>';
+                return '<span class="day ' + cls + outside + '" title="' + escapeAttr(WD[day.wd] + ' ' + shortDate(day.iso) + ': ' + who) + '"></span>';
             }).join('');
 
             return '<div class="dispo-row">' +
@@ -1851,20 +2007,30 @@
                     '<button type="button" class="dispo-lend" data-lend="' + escapeAttr(t.id) + '">+ Verleihen</button>' +
                 '</div>' +
                 '<div class="dispo-info">' + info + '</div>' +
-                '<div class="dispo-bar">' + cells + '</div>' +
+                '<div class="dispo-bar" style="' + gridStyle + '">' + cells + '</div>' +
             '</div>';
         }).join('');
 
-        const scale = '<div class="dispo-scale">' + [0, 7, 14, 21].map((i) =>
-            '<span>' + (i === 0 ? 'heute' : shortDate(days[i].iso)) + '</span>').join('') + '</div>';
+        const step = scaleStep(winDays);
+        const labels = [];
+        for (let i = 0; i < winDays; i += step) {
+            labels.push('<span style="grid-column:span ' + Math.min(step, winDays - i) + '">' +
+                (days[i].iso === t0 ? 'heute' : shortDate(days[i].iso)) + '</span>');
+        }
+        const scale = '<div class="dispo-scale" style="' + gridStyle + '">' + labels.join('') + '</div>';
         const legend = '<div class="dispo-legend">' +
             '<span><i class="day busy"></i>weg</span>' +
             '<span><i class="day planned"></i>vorgemerkt</span>' +
             '<span><i class="day overdue"></i>überfällig</span>' +
             '<span><i class="day conflict"></i>doppelt belegt</span>' +
-            '<span><i class="day"></i>frei</span></div>';
+            (range ? '<span><i class="day open-range"></i>frei im Zeitraum</span>' +
+                     '<span><i class="day busy outside"></i>außerhalb des Zeitraums</span>'
+                   : '<span><i class="day"></i>frei</span>') + '</div>';
 
-        summary.textContent = free + ' von ' + things.length + ' da';
+        summary.textContent = range
+            ? free + ' von ' + things.length + ' frei · ' + (range.start === range.end
+                ? shortDate(range.start) : shortDate(range.start) + '–' + shortDate(range.end))
+            : free + ' von ' + things.length + ' da';
         box.innerHTML = '<div class="dispo">' + scale + rows + '</div>' + legend;
     }
 
@@ -1872,7 +2038,10 @@
         const lend = e.target.closest('[data-lend]');
         if (lend) {
             const t = things.find((x) => x.id === lend.dataset.lend);
-            if (t) openNew('out', t.id);
+            if (t) {
+                const range = currentRange();
+                openNew('out', t.id, range && !range.error ? range : null);
+            }
             return;
         }
         const edit = e.target.closest('[data-edit]');
