@@ -99,7 +99,8 @@
         }
     }
 
-    .field label {
+    .field label,
+    .field .field-label {
         display: block;
         font-size: 10.5px;
         font-weight: 700;
@@ -109,7 +110,8 @@
         margin-bottom: 5px;
     }
 
-    .field label .opt {
+    .field label .opt,
+    .field .field-label .opt {
         font-weight: 500;
         text-transform: none;
         letter-spacing: 0;
@@ -178,6 +180,18 @@
     .chip .count {
         font-weight: 500;
         opacity: 0.75;
+    }
+
+    /* Im gewählten Zeitraum nicht frei */
+    .chip:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+        text-decoration: line-through;
+    }
+
+    .chip:disabled:hover {
+        border-color: var(--border-color);
+        color: var(--text-muted);
     }
 
     .chip[aria-pressed="true"] {
@@ -1038,6 +1052,20 @@
         color: var(--text-muted);
     }
 
+    .qty-row select {
+        background: var(--input-bg);
+        border: 2px solid var(--border-color);
+        border-radius: 8px;
+        color: var(--text-color);
+        font-family: inherit;
+        outline: none;
+    }
+
+    .qty-row select:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px var(--primary-light);
+    }
+
     .field .qty-row input,
     .qty-input {
         width: 64px;
@@ -1239,13 +1267,6 @@
             <div class="field wide">
                 <label for="fWhat">Was</label>
                 <input id="fWhat" type="text" placeholder="z. B. Bohrmaschine, „Der Name des Windes“, 20 €" autocomplete="off">
-                <div class="quick-dates" id="thingChips" role="group" aria-label="Meine Dinge auswählen" hidden></div>
-                <div class="qty-list" id="thingQty" role="group" aria-label="Anzahl" hidden></div>
-                <div class="field-hint warn" id="fWhatHint" hidden></div>
-            </div>
-            <div class="field wide">
-                <label for="fPerson" id="fPersonLabel">An wen</label>
-                <input id="fPerson" type="text" list="people" placeholder="Name" autocomplete="off">
             </div>
             <div class="field">
                 <label for="fSince">Wann</label>
@@ -1260,6 +1281,17 @@
                     <button type="button" class="chip" data-months="1">+1 Monat</button>
                     <button type="button" class="chip" data-clear>offen</button>
                 </div>
+            </div>
+            <!-- Erst nach dem Zeitraum: welche Dinge (und wie viele) dann frei sind. -->
+            <div class="field wide" id="thingField" hidden>
+                <span class="field-label" id="thingLabel">Meine Dinge <span class="opt">(im Zeitraum frei)</span></span>
+                <div class="quick-dates" id="thingChips" role="group" aria-labelledby="thingLabel"></div>
+                <div class="qty-list" id="thingQty" role="group" aria-label="Anzahl" hidden></div>
+                <div class="field-hint warn" id="fWhatHint" hidden></div>
+            </div>
+            <div class="field wide">
+                <label for="fPerson" id="fPersonLabel">An wen</label>
+                <input id="fPerson" type="text" list="people" placeholder="Name" autocomplete="off">
             </div>
             <div class="field wide">
                 <label for="fNote">Notiz <span class="opt">(optional)</span></label>
@@ -1422,9 +1454,11 @@
     // erneuten Speichern erhalten bleibt (statt auf heute zu springen).
     let editingPaid = '';
     // Im Formular ausgewählte Dinge aus "Meine Dinge" (IDs) und die
-    // eingegebene Anzahl je Ding (nur bei Dingen, die du mehrfach hast).
+    // gewählte Anzahl je Ding (nur bei Dingen, die du mehrfach hast). Dinge in
+    // formQtyAuto folgen automatisch dem, was im Zeitraum frei ist.
     let formThings = new Set();
     let formQty = new Map();
+    let formQtyAuto = new Set();
 
     /* ---------- Speicher ---------- */
 
@@ -1809,41 +1843,100 @@
         return t ? [t] : [];
     }
 
-    // Eingegebene Anzahl für ein Ding im Formular (ungültig → NaN).
+    // Zeitraum im Formular; ohne "Bis" offen.
+    function formPeriod() {
+        const mine = { start: fSince.value || today(), end: fUntil.value || FOREVER };
+        if (mine.end < mine.start) mine.end = mine.start;
+        return mine;
+    }
+
+    // Wie viele Stück eines Dings im Zeitraum des Formulars frei sind – ohne den
+    // gerade bearbeiteten Eintrag – und wer die übrigen hat.
+    function formAvail(t, mine) {
+        const others = usesOf(t).filter((x) => x.it.id !== editingId && clash(mine, x.sp));
+        return { avail: Math.max(0, t.max - (others.length ? rangePeak(others, mine) : 0)), others };
+    }
+
+    // Gewählte Anzahl für ein Ding im Formular.
     function formQtyOf(t) {
         if (t.max <= 1) return 1;
-        return formQty.has(t.id) ? parseCount(formQty.get(t.id)) : 1;
+        return formQty.get(t.id) || 1;
+    }
+
+    // Neu gewählte Dinge bekommen so viele Stück, wie im Zeitraum frei sind,
+    // und passen sich an, wenn sich der Zeitraum ändert – bis die Anzahl von
+    // Hand gewählt wird. Von Hand gewählte werden auf das Freie begrenzt.
+    function followPeriod() {
+        const mine = formPeriod();
+        formThings.forEach((id) => {
+            const t = things.find((x) => x.id === id);
+            if (!t || t.max <= 1) return;
+            const a = formAvail(t, mine).avail;
+            if (formQtyAuto.has(id)) formQty.set(id, Math.max(1, a));
+            else if (a >= 1 && formQtyOf(t) > a) formQty.set(id, a);
+        });
+    }
+
+    function pickThing(id) {
+        formThings.add(id);
+        formQtyAuto.add(id);
+        followPeriod();
+    }
+
+    function onPeriodChange() {
+        followPeriod();
+        syncThingChips();
     }
 
     // Schnellauswahl aus "Meine Dinge" – nur beim Verleihen, mehrere möglich.
+    // Was im Zeitraum ganz weg ist, lässt sich nicht neu wählen.
     function syncThingChips() {
-        const chips = $('thingChips');
         const show = formDir === 'out' && things.length > 0;
-        chips.hidden = !show;
+        $('thingField').hidden = !show;
+        const mine = formPeriod();
+        const avail = new Map(things.map((t) => [t.id, formAvail(t, mine)]));
         if (show) {
             // Mit Kategorien: kleine Überschrift vor jeder Gruppe.
             const withCats = categories().length > 0;
             let lastCat = null;
-            chips.innerHTML = sortedThings().map((t) => {
+            $('thingChips').innerHTML = sortedThings().map((t) => {
                 let head = '';
                 if (withCats && t.cat !== lastCat) {
                     head = '<span class="chip-cat">' + escapeHtml(t.cat || 'Ohne Kategorie') + '</span>';
                     lastCat = t.cat;
                 }
-                return head + '<button type="button" class="chip" data-thing="' + escapeAttr(t.id) + '" aria-pressed="' + formThings.has(t.id) + '">' +
-                    escapeHtml(t.name) + (t.max > 1 ? ' <span class="count">(' + t.max + ')</span>' : '') + '</button>';
+                const a = avail.get(t.id);
+                const on = formThings.has(t.id);
+                const off = !on && a.avail === 0;
+                const count = t.max > 1
+                    ? ' <span class="count">(' + (a.avail === t.max ? t.max : a.avail + ' von ' + t.max) + ' frei)</span>'
+                    : off ? ' <span class="count">(weg)</span>' : '';
+                const title = a.others.length
+                    ? 'Im Zeitraum weg: ' + a.others.map((x) => 'bei ' + x.it.person + (x.n > 1 ? ' ' + x.n + '×' : '') + ' (' + spanText(x.it) + ')').join(', ')
+                    : '';
+                return head + '<button type="button" class="chip" data-thing="' + escapeAttr(t.id) + '" aria-pressed="' + on + '"' +
+                    (off ? ' disabled' : '') + (title ? ' title="' + escapeAttr(title) + '"' : '') + '>' +
+                    escapeHtml(t.name) + count + '</button>';
             }).join('');
         }
-        // Anzahl für gewählte Dinge, die du mehrfach hast.
+        // Anzahl für gewählte Dinge, die du mehrfach hast: nur, was im Zeitraum
+        // frei ist (beim Bearbeiten bleibt die bisherige Anzahl wählbar).
         const picked = formDir === 'out' ? sortedThings().filter((t) => formThings.has(t.id)) : [];
         const multi = picked.filter((t) => t.max > 1);
         const qtyBox = $('thingQty');
         qtyBox.hidden = !multi.length;
-        qtyBox.innerHTML = multi.map((t) =>
-            '<label class="qty-row">' + escapeHtml(t.name) +
-            '<input class="qty-input" type="number" min="1" max="' + t.max + '" step="1" inputmode="numeric" data-qty="' + escapeAttr(t.id) +
-            '" value="' + escapeAttr(formQty.has(t.id) ? formQty.get(t.id) : 1) + '" aria-label="Anzahl ' + escapeAttr(t.name) + '">' +
-            '<span class="opt">von ' + t.max + '</span></label>').join('');
+        qtyBox.innerHTML = multi.map((t) => {
+            const a = avail.get(t.id).avail;
+            const cur = formQtyOf(t);
+            const top = Math.max(1, a, cur);
+            let opts = '';
+            for (let n = 1; n <= top; n++) {
+                opts += '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n + '</option>';
+            }
+            return '<label class="qty-row">' + escapeHtml(t.name) +
+                '<select class="qty-input" data-qty="' + escapeAttr(t.id) + '" aria-label="Anzahl ' + escapeAttr(t.name) + '">' + opts + '</select>' +
+                '<span class="opt">' + (a ? 'von ' + a + ' frei' : 'keins frei') + '</span></label>';
+        }).join('');
         syncPlaceholder();
         syncConflictHint();
     }
@@ -1852,26 +1945,22 @@
     function syncPlaceholder() {
         const picked = formDir === 'out' ? sortedThings().filter((t) => formThings.has(t.id)) : [];
         fWhat.placeholder = picked.length
-            ? unitsLabel(picked.map((t) => ({ t, n: formQtyOf(t) || 1 }))) + ' – oder eigener Titel'
+            ? unitsLabel(picked.map((t) => ({ t, n: formQtyOf(t) }))) + ' – oder eigener Titel'
             : 'z. B. Bohrmaschine, „Der Name des Windes“, 20 €';
     }
 
-    // Warnt, wenn ein gewähltes Ding im Zeitraum schon (zu oft) anderweitig weg ist.
+    // Warnt, wenn ein gewähltes Ding im Zeitraum schon (zu oft) anderweitig weg
+    // ist – etwa beim Bearbeiten oder wenn der Zeitraum nachträglich wächst.
     function syncConflictHint() {
         const hint = $('fWhatHint');
-        const mine = { start: fSince.value || today(), end: fUntil.value || FOREVER };
-        if (mine.end < mine.start) mine.end = mine.start;
+        const mine = formPeriod();
         const msgs = formLinked().map((t) => {
-            const uses = usesOf(t).filter((x) => x.it.id !== editingId);
-            const others = uses.filter((x) => clash(mine, x.sp));
-            const want = formQtyOf(t) || 1;
-            const peak = others.length ? rangePeak(others, mine) : 0;
-            if (peak + want <= t.max) return '';
+            const { avail, others } = formAvail(t, mine);
+            if (formQtyOf(t) <= avail) return '';
             const where = others.map((x) => 'bei ' + x.it.person + (x.n > 1 ? ' ' + x.n + '×' : '') + ' (' + spanText(x.it) + ')').join(', ');
             if (t.max === 1) return '„' + t.name + '“ ist in dem Zeitraum schon weg – ' + where + '.';
-            const left = Math.max(0, t.max - peak);
-            return (left
-                ? 'Von „' + t.name + '“ sind in dem Zeitraum nur noch ' + left + ' von ' + t.max + ' frei – '
+            return (avail
+                ? 'Von „' + t.name + '“ sind in dem Zeitraum nur noch ' + avail + ' von ' + t.max + ' frei – '
                 : 'Von „' + t.name + '“ ist in dem Zeitraum keins mehr frei – ') + where + '.';
         }).filter(Boolean);
         hint.hidden = !msgs.length;
@@ -1880,9 +1969,15 @@
 
     $('thingChips').addEventListener('click', (e) => {
         const btn = e.target.closest('.chip[data-thing]');
-        if (!btn) return;
+        if (!btn || btn.disabled) return;
         const id = btn.dataset.thing;
-        if (formThings.has(id)) { formThings.delete(id); formQty.delete(id); } else formThings.add(id);
+        if (formThings.has(id)) {
+            formThings.delete(id);
+            formQty.delete(id);
+            formQtyAuto.delete(id);
+        } else {
+            pickThing(id);
+        }
         fWhat.classList.remove('invalid');
         syncThingChips();
         // Fokus auf dem (neu gezeichneten) Knopf halten, damit man weiter wählen kann.
@@ -1890,18 +1985,18 @@
         if (again) again.focus();
     });
 
-    $('thingQty').addEventListener('input', (e) => {
-        const input = e.target.closest('[data-qty]');
-        if (!input) return;
-        formQty.set(input.dataset.qty, input.value);
-        input.classList.remove('invalid');
+    $('thingQty').addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-qty]');
+        if (!sel) return;
+        formQty.set(sel.dataset.qty, Number(sel.value));
+        formQtyAuto.delete(sel.dataset.qty);
         syncPlaceholder();
         syncConflictHint();
     });
 
     fWhat.addEventListener('input', syncConflictHint);
-    fSince.addEventListener('change', syncConflictHint);
-    fUntil.addEventListener('change', syncConflictHint);
+    fSince.addEventListener('change', onPeriodChange);
+    fUntil.addEventListener('change', onPeriodChange);
 
     dirSwitch.addEventListener('click', (e) => {
         const btn = e.target.closest('.tab');
@@ -1924,6 +2019,7 @@
         editingPaid = '';
         formThings = new Set();
         formQty = new Map();
+        formQtyAuto = new Set();
         form.reset();
         syncPayFields();
         setFormDir(formDir);
@@ -1940,16 +2036,16 @@
     // ({ start, end }) übernimmt einen gerade geprüften Zeitraum.
     function openNew(dir, thingId, range) {
         resetForm();
-        if (thingId) formThings.add(thingId);
-        setFormDir(dir);
         if (range) {
             fSince.value = range.start;
             fUntil.value = range.end;
-            syncConflictHint();
         }
+        if (thingId) pickThing(thingId);
+        setFormDir(dir);
         formTitle.textContent = dir === 'in' ? 'Ich habe was geliehen bekommen' : 'Ich verleihe was';
         dialog.showModal();
-        (thingId ? fPerson : fWhat).focus();
+        // Reihenfolge: Bezeichnung, Zeitraum, dann Dinge und Person.
+        fWhat.focus();
     }
 
     document.querySelector('.new-actions').addEventListener('click', (e) => {
@@ -2009,7 +2105,7 @@
             data.things = linked.map((t) => t.id);
             linked.forEach((t) => {
                 const n = formQtyOf(t);
-                if (Number.isNaN(n) || n > t.max) { if (!badQty) badQty = { t, n }; }
+                if (n > t.max) { if (!badQty) badQty = t; }
                 else if (n > 1) data.qty[t.id] = n;
             });
             // Steht im Titel nur, was die Dinge ohnehin heißen, bleibt er leer –
@@ -2037,11 +2133,9 @@
             return;
         }
         if (badQty) {
-            const input = $('thingQty').querySelector('[data-qty="' + CSS.escape(badQty.t.id) + '"]');
-            showError(Number.isNaN(badQty.n)
-                ? 'Bei „' + badQty.t.name + '“ bitte eine Anzahl ab 1 angeben.'
-                : 'Von „' + badQty.t.name + '“ hast du nur ' + badQty.t.max + ' – mehr lässt sich nicht verleihen. Die Anzahl änderst du unter „Dinge verwalten“.',
-            input ? [input] : []);
+            const input = $('thingQty').querySelector('[data-qty="' + CSS.escape(badQty.id) + '"]');
+            showError('Von „' + badQty.name + '“ hast du nur ' + badQty.max + ' – mehr lässt sich nicht verleihen. Die Anzahl änderst du unter „Dinge verwalten“.',
+                input ? [input] : []);
             return;
         }
 
@@ -2079,7 +2173,7 @@
         if (!btn) return;
         if (btn.hasAttribute('data-clear')) {
             fUntil.value = '';
-            syncConflictHint();
+            onPeriodChange();
             return;
         }
         const base = parseIso(fSince.value || today());
@@ -2087,13 +2181,14 @@
         if (btn.dataset.months) base.setMonth(base.getMonth() + Number(btn.dataset.months));
         fUntil.value = toIso(base);
         fUntil.classList.remove('invalid');
-        syncConflictHint();
+        onPeriodChange();
     });
 
     function startEdit(it) {
         editingId = it.id;
         formThings = new Set(linkedThings(it).map((t) => t.id));
-        formQty = new Map(Object.entries(it.qty).map(([id, n]) => [id, String(n)]));
+        formQty = new Map(Object.entries(it.qty));
+        formQtyAuto = new Set();
         setFormDir(it.dir);
         fWhat.value = it.what;
         fPerson.value = it.person;
