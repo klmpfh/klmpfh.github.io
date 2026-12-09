@@ -6,6 +6,10 @@
 <meta name="description" content="Behält im Blick, was du verliehen oder dir geliehen hast – bei wem, seit wann und bis wann.">
 <title>gone</title>
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<!-- Installierbar & offline nutzbar (manifest.webmanifest, sw.js). -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#cc1919">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="../assets/css/reset.css">
 <link rel="stylesheet" href="../assets/css/theme.css">
 <style>
@@ -352,6 +356,10 @@
         border-left-color: var(--warning);
     }
 
+    .item.is-planned {
+        border-left-style: dashed;
+    }
+
     .item.is-returned {
         border-left-color: var(--border-color);
         opacity: 0.8;
@@ -411,6 +419,12 @@
     .badge.returned {
         background: var(--success-light);
         color: var(--success);
+    }
+
+    .badge.planned {
+        background: transparent;
+        border: 1px dashed var(--theme-accent-border);
+        padding: 2px 7px;
     }
 
     .badge.open-ended {
@@ -703,6 +717,7 @@
 
     function statusOf(it) {
         if (it.returned) return 'returned';
+        if (it.since && it.since > today()) return 'planned';
         if (!it.until) return 'open';
         const diff = daysBetween(today(), it.until);
         if (diff < 0) return 'overdue';
@@ -713,6 +728,13 @@
     function badgeFor(it) {
         const st = statusOf(it);
         if (st === 'returned') return { cls: 'returned', text: 'zurück' };
+        if (st === 'planned') {
+            // Beginnt erst in der Zukunft: wann es losgeht und für wie lange.
+            const start = daysBetween(today(), it.since);
+            const when = start === 1 ? 'morgen' : 'in ' + start + ' Tagen';
+            const span = it.until ? 'für ' + plural(Math.max(1, daysBetween(it.since, it.until)), 'Tag', 'Tage') : 'ohne Frist';
+            return { cls: 'planned', text: when + ' · ' + span };
+        }
         if (!it.until) return { cls: 'open-ended', text: 'ohne Frist' };
         const diff = daysBetween(today(), it.until);
         if (diff < 0) return { cls: 'overdue', text: plural(-diff, 'Tag', 'Tage') + ' überfällig' };
@@ -932,12 +954,12 @@
     function itemHtml(it) {
         const st = statusOf(it);
         const badge = badgeFor(it);
-        const cls = st === 'overdue' ? 'is-overdue' : st === 'due' ? 'is-due' : st === 'returned' ? 'is-returned' : '';
+        const cls = st === 'overdue' ? 'is-overdue' : st === 'due' ? 'is-due' : st === 'returned' ? 'is-returned' : st === 'planned' ? 'is-planned' : '';
         const isIn = it.dir === 'in';
         const who = '<span class="item-dir ' + (isIn ? 'in' : 'out') + '">' + (isIn ? 'An mich' : 'Von mir') + '</span>' +
             (isIn ? 'von' : 'an') + ' <b>' + escapeHtml(it.person) + '</b>';
 
-        let meta = '<span>seit ' + fmt(it.since) + '</span>';
+        let meta = '<span>' + (st === 'planned' ? 'ab ' : 'seit ') + fmt(it.since) + '</span>';
         meta += '<span>bis ' + (it.until ? fmt(it.until) : 'offen') + '</span>';
         if (it.returned) {
             const late = it.until ? daysBetween(it.until, it.returned) : 0;
@@ -1071,6 +1093,10 @@
 
     resetForm();
     render();
+
+    if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('sw.js').catch(function () { /* z. B. lokal ohne Server */ });
+    }
 })();
 </script>
 </body>

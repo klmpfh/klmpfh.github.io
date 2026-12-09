@@ -1,0 +1,17 @@
+{
+    "name": "gone – Verliehen & geliehen",
+    "short_name": "gone",
+    "description": "Behält im Blick, was du verliehen oder dir geliehen hast – bei wem, seit wann und bis wann.",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "lang": "de",
+    "background_color": "#f4f4f5",
+    "theme_color": "#cc1919",
+    "icons": [
+        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}
