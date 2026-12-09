@@ -605,6 +605,23 @@
         color: var(--text-muted);
     }
 
+    .item-things {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 6px;
+    }
+
+    .item-things span {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 5px;
+        border: 1px solid var(--border-color);
+        color: var(--text-muted);
+        overflow-wrap: anywhere;
+    }
+
     .item-meta {
         display: flex;
         flex-wrap: wrap;
@@ -682,6 +699,50 @@
     .panel-head .summary {
         font-size: 12px;
         color: var(--text-muted);
+    }
+
+    /* Einklappbare Kacheln: Kopfzeile bleibt, der Inhalt verschwindet. */
+    .panel-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: none;
+        background: none;
+        padding: 4px 0;
+        margin: -4px 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        border-radius: 4px;
+    }
+
+    .panel-toggle:hover .panel-title {
+        color: var(--primary-strong);
+    }
+
+    .panel-toggle:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+    }
+
+    .panel-toggle .chev {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        color: var(--text-muted);
+        transition: transform 0.15s;
+    }
+
+    .panel.collapsed .chev {
+        transform: rotate(-90deg);
+    }
+
+    .panel.collapsed .panel-head {
+        margin-bottom: 0;
+    }
+
+    .panel.collapsed .panel-body {
+        display: none;
     }
 
     .spacer {
@@ -954,7 +1015,7 @@
             <div class="field wide">
                 <label for="fWhat">Was</label>
                 <input id="fWhat" type="text" placeholder="z. B. Bohrmaschine, „Der Name des Windes“, 20 €" autocomplete="off">
-                <div class="quick-dates" id="thingChips" hidden></div>
+                <div class="quick-dates" id="thingChips" role="group" aria-label="Meine Dinge auswählen" hidden></div>
                 <div class="field-hint warn" id="fWhatHint" hidden></div>
             </div>
             <div class="field wide">
@@ -1004,20 +1065,25 @@
 
     <div class="stats" id="stats"></div>
 
-    <div class="panel">
+    <div class="panel" data-panel="dispo">
         <div class="panel-head">
-            <span class="panel-title">Meine Dinge</span>
+            <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="dispoBody">
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="panel-title">Meine Dinge</span>
+            </button>
             <span class="summary" id="dispoSummary"></span>
             <span class="spacer"></span>
             <button type="button" class="btn btn-ghost btn-small" id="thingsBtn">Dinge verwalten</button>
         </div>
-        <div id="dispo"></div>
+        <div class="panel-body" id="dispoBody">
+            <div id="dispo"></div>
+        </div>
     </div>
 
     <dialog id="thingsDialog" aria-labelledby="thingsTitle">
     <form id="thingsForm" novalidate>
         <h2 id="thingsTitle" tabindex="-1" autofocus>Meine Dinge</h2>
-        <p class="dialog-text">Dinge, die du öfter verleihst. Beim Verleihen kannst du sie mit einem Klick auswählen (eigener Text geht trotzdem), und unter „Meine Dinge“ siehst du, was gerade da ist und wann es weg ist.</p>
+        <p class="dialog-text">Dinge, die du öfter verleihst. Beim Verleihen wählst du sie mit einem Klick aus – auch mehrere auf einmal, einen eigenen Titel kannst du trotzdem vergeben –, und unter „Meine Dinge“ siehst du, was gerade da ist und wann es weg ist.</p>
         <div class="thing-add">
             <input class="thing-input" id="thingNew" type="text" placeholder="z. B. Bohrmaschine" autocomplete="off" aria-label="Neues Ding">
             <button type="submit" class="btn btn-primary">Hinzufügen</button>
@@ -1035,24 +1101,40 @@
     </form>
     </dialog>
 
-    <div class="panel">
-        <div class="toolbar">
-            <div class="tabs" id="dirTabs" role="group" aria-label="Richtung filtern"></div>
-            <div class="tabs" id="tabs" role="group" aria-label="Status filtern"></div>
-            <div class="search">
-                <input id="search" type="search" placeholder="Suchen …" aria-label="Suchen">
-            </div>
+    <div class="panel" data-panel="list">
+        <div class="panel-head">
+            <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="listBody">
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="panel-title">Einträge</span>
+            </button>
+            <span class="summary" id="listSummary"></span>
         </div>
-        <div class="list" id="list"></div>
+        <div class="panel-body" id="listBody">
+            <div class="toolbar">
+                <div class="tabs" id="dirTabs" role="group" aria-label="Richtung filtern"></div>
+                <div class="tabs" id="tabs" role="group" aria-label="Status filtern"></div>
+                <div class="search">
+                    <input id="search" type="search" placeholder="Suchen …" aria-label="Suchen">
+                </div>
+            </div>
+            <div class="list" id="list"></div>
+        </div>
     </div>
 
-    <div class="panel">
-        <span class="panel-title">Backup</span>
-        <p class="backup-text">„Backup herunterladen“ speichert alle Einträge und deine Dinge als Datei auf deinem Gerät (meist im Ordner Downloads). Mit „Backup einlesen“ wählst du so eine Datei wieder aus – auch auf einem anderen Gerät. Die Einträge werden dabei mit den vorhandenen zusammengeführt, nichts wird gelöscht.</p>
-        <div class="backup-actions">
-            <button type="button" class="btn btn-primary" id="exportBtn">Backup herunterladen</button>
-            <button type="button" class="btn btn-ghost" id="importBtn">Backup einlesen</button>
-            <input type="file" id="importFile" accept="application/json,.json" hidden>
+    <div class="panel" data-panel="backup">
+        <div class="panel-head">
+            <button type="button" class="panel-toggle" aria-expanded="true" aria-controls="backupBody">
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="panel-title">Backup</span>
+            </button>
+        </div>
+        <div class="panel-body" id="backupBody">
+            <p class="backup-text">„Backup herunterladen“ speichert alle Einträge und deine Dinge als Datei auf deinem Gerät (meist im Ordner Downloads). Mit „Backup einlesen“ wählst du so eine Datei wieder aus – auch auf einem anderen Gerät. Die Einträge werden dabei mit den vorhandenen zusammengeführt, nichts wird gelöscht.</p>
+            <div class="backup-actions">
+                <button type="button" class="btn btn-primary" id="exportBtn">Backup herunterladen</button>
+                <button type="button" class="btn btn-ghost" id="importBtn">Backup einlesen</button>
+                <input type="file" id="importFile" accept="application/json,.json" hidden>
+            </div>
         </div>
     </div>
 </div>
@@ -1067,6 +1149,8 @@
     const STORE_KEY = 'klmpfh-verliehen';
     // Häufig verliehene Dinge ("Meine Dinge"): [{ id, name }]
     const THINGS_KEY = 'klmpfh-verliehen-dinge';
+    // Ansicht: welche Kacheln eingeklappt sind, z. B. { "backup": true }.
+    const VIEW_KEY = 'klmpfh-verliehen-ansicht';
 
     // Aufräumen: eine frühere Version hat sich hier den Zeitpunkt des
     // letzten Backups gemerkt – das wird nicht mehr im Browser gespeichert.
@@ -1094,6 +1178,8 @@
     // Zahlungsdatum des gerade bearbeiteten Eintrags, damit es beim
     // erneuten Speichern erhalten bleibt (statt auf heute zu springen).
     let editingPaid = '';
+    // Im Formular ausgewählte Dinge aus "Meine Dinge" (IDs).
+    let formThings = new Set();
 
     /* ---------- Speicher ---------- */
 
@@ -1115,14 +1201,23 @@
         const dir = it.dir === 'in' ? 'in' : 'out';
         const person = typeof it.person === 'string' ? it.person : (it.to || it.from || '');
         const business = it.business === true;
+        // Verknüpfung mit Dingen aus "Meine Dinge" (nur bei "Von mir"): Liste
+        // von IDs. Ältere Fassungen kannten nur ein einzelnes Feld "thing".
+        let thingIds = [];
+        if (dir === 'out') {
+            if (Array.isArray(it.things)) thingIds = it.things.filter((x) => typeof x === 'string' && x);
+            else if (typeof it.thing === 'string' && it.thing) thingIds = [it.thing];
+        }
         return {
-            id: it.id, dir, person, what: it.what,
+            id: it.id, dir, person,
+            // Eigener Titel; darf leer sein, wenn Dinge verknüpft sind – dann
+            // werden deren Namen angezeigt.
+            what: typeof it.what !== 'string' && thingIds.length ? '' : it.what,
             since: it.since || '', until: it.until || '', returned: it.returned || '', note: it.note || '',
             business,
             fee: business && Number.isFinite(it.fee) ? it.fee : null,
             paid: business && typeof it.paid === 'string' ? it.paid : '',
-            // Verknüpfung mit einem Ding aus "Meine Dinge" (nur bei "Von mir").
-            thing: dir === 'out' && typeof it.thing === 'string' ? it.thing : ''
+            things: [...new Set(thingIds)]
         };
     }
 
@@ -1276,11 +1371,23 @@
         return n ? things.find((t) => norm(t.name) === n) : undefined;
     }
 
+    // Die (noch vorhandenen) Dinge, die mit einem Eintrag verknüpft sind.
+    function linkedThings(it) {
+        if (it.dir !== 'out' || !it.things.length) return [];
+        return it.things.map((id) => things.find((t) => t.id === id)).filter(Boolean);
+    }
+
+    // Angezeigter Titel: der eigene Titel, sonst die Namen der verknüpften Dinge.
+    function titleOf(it) {
+        return it.what.trim() || linkedThings(it).map((t) => t.name).join(', ') || '(ohne Titel)';
+    }
+
     // Gehört ein Eintrag zu diesem Ding? Über die gespeicherte Verknüpfung –
-    // oder, falls es die nicht (mehr) gibt, über den gleichen Namen.
+    // oder, falls es keine (mehr) gibt, über den gleichen Namen.
     function belongsTo(it, t) {
         if (it.dir !== 'out') return false;
-        if (it.thing && things.some((x) => x.id === it.thing)) return it.thing === t.id;
+        const linked = linkedThings(it);
+        if (linked.length) return linked.some((x) => x.id === t.id);
         return norm(it.what) === norm(t.name);
     }
 
@@ -1327,45 +1434,60 @@
         syncThingChips();
     }
 
-    // Schnellauswahl aus "Meine Dinge" – nur beim Verleihen.
+    // Dinge, die mit dem Eintrag im Formular verknüpft werden: die angeklickten –
+    // oder, wenn keins angeklickt ist, das Ding mit genau dem eingegebenen Namen.
+    function formLinked() {
+        if (formDir !== 'out') return [];
+        const picked = sortedThings().filter((t) => formThings.has(t.id));
+        if (picked.length) return picked;
+        const t = thingByName(fWhat.value);
+        return t ? [t] : [];
+    }
+
+    // Schnellauswahl aus "Meine Dinge" – nur beim Verleihen, mehrere möglich.
     function syncThingChips() {
         const chips = $('thingChips');
         const show = formDir === 'out' && things.length > 0;
         chips.hidden = !show;
         if (show) {
-            const cur = norm(fWhat.value);
             chips.innerHTML = sortedThings().map((t) =>
-                '<button type="button" class="chip" data-thing="' + escapeAttr(t.id) + '" aria-pressed="' + (norm(t.name) === cur) + '">' +
+                '<button type="button" class="chip" data-thing="' + escapeAttr(t.id) + '" aria-pressed="' + formThings.has(t.id) + '">' +
                 escapeHtml(t.name) + '</button>').join('');
         }
+        // Ohne eigenen Titel werden die Namen der gewählten Dinge angezeigt.
+        const picked = formDir === 'out' ? sortedThings().filter((t) => formThings.has(t.id)) : [];
+        fWhat.placeholder = picked.length
+            ? picked.map((t) => t.name).join(', ') + ' – oder eigener Titel'
+            : 'z. B. Bohrmaschine, „Der Name des Windes“, 20 €';
         syncConflictHint();
     }
 
-    // Warnt, wenn das gewählte Ding im Zeitraum schon anderweitig weg ist.
+    // Warnt, wenn ein gewähltes Ding im Zeitraum schon anderweitig weg ist.
     function syncConflictHint() {
         const hint = $('fWhatHint');
-        const t = formDir === 'out' ? thingByName(fWhat.value) : undefined;
         const mine = { start: fSince.value || today(), end: fUntil.value || FOREVER };
-        const others = t ? bookingsOf(t).filter((it) => it.id !== editingId && clash(mine, span(it))) : [];
-        hint.hidden = !others.length;
-        if (others.length) {
-            hint.textContent = 'Achtung: „' + t.name + '“ ist in dem Zeitraum schon weg – ' +
-                others.map((it) => 'bei ' + it.person + ' (' + spanText(it) + ')').join(', ') + '.';
-        }
+        const msgs = formLinked().map((t) => {
+            const others = bookingsOf(t).filter((it) => it.id !== editingId && clash(mine, span(it)));
+            return others.length ? '„' + t.name + '“ ist in dem Zeitraum schon weg – ' +
+                others.map((it) => 'bei ' + it.person + ' (' + spanText(it) + ')').join(', ') + '.' : '';
+        }).filter(Boolean);
+        hint.hidden = !msgs.length;
+        if (msgs.length) hint.textContent = 'Achtung: ' + msgs.join(' ');
     }
 
     $('thingChips').addEventListener('click', (e) => {
         const btn = e.target.closest('.chip[data-thing]');
         if (!btn) return;
-        const t = things.find((x) => x.id === btn.dataset.thing);
-        if (!t) return;
-        fWhat.value = t.name;
+        const id = btn.dataset.thing;
+        if (formThings.has(id)) formThings.delete(id); else formThings.add(id);
         fWhat.classList.remove('invalid');
         syncThingChips();
-        fPerson.focus();
+        // Fokus auf dem (neu gezeichneten) Knopf halten, damit man weiter wählen kann.
+        const again = $('thingChips').querySelector('[data-thing="' + CSS.escape(id) + '"]');
+        if (again) again.focus();
     });
 
-    fWhat.addEventListener('input', syncThingChips);
+    fWhat.addEventListener('input', syncConflictHint);
     fSince.addEventListener('change', syncConflictHint);
     fUntil.addEventListener('change', syncConflictHint);
 
@@ -1388,6 +1510,7 @@
     function resetForm() {
         editingId = null;
         editingPaid = '';
+        formThings = new Set();
         form.reset();
         syncPayFields();
         setFormDir(formDir);
@@ -1400,17 +1523,14 @@
     }
 
     // Neuer Eintrag: die Richtung kommt vom gewählten Knopf, lässt sich im
-    // Dialog aber noch umstellen.
-    function openNew(dir, what) {
+    // Dialog aber noch umstellen. thingId wählt ein Ding schon vor.
+    function openNew(dir, thingId) {
         resetForm();
+        if (thingId) formThings.add(thingId);
         setFormDir(dir);
         formTitle.textContent = dir === 'in' ? 'Ich habe was geliehen bekommen' : 'Ich verleihe was';
-        if (what) {
-            fWhat.value = what;
-            syncThingChips();
-        }
         dialog.showModal();
-        (what ? fPerson : fWhat).focus();
+        (thingId ? fPerson : fWhat).focus();
     }
 
     document.querySelector('.new-actions').addEventListener('click', (e) => {
@@ -1461,22 +1581,24 @@
             fee,
             // Beim Setzen des Hakens wird das Datum automatisch gemerkt.
             paid: business && fPaid.checked ? (editingPaid || today()) : '',
-            thing: ''
+            things: []
         };
         if (data.dir === 'out') {
-            const t = thingByName(data.what);
-            const prev = editingId ? items.find((x) => x.id === editingId) : null;
-            // Verknüpfung behalten, wenn der Text unverändert ist (z. B. nach
-            // dem Umbenennen des Dings).
-            if (t) data.thing = t.id;
-            else if (prev && prev.thing && prev.what === data.what) data.thing = prev.thing;
+            const linked = formLinked();
+            data.things = linked.map((t) => t.id);
+            // Steht im Titel nur, was die Dinge ohnehin heißen, bleibt er leer –
+            // so folgt die Anzeige auch einem späteren Umbenennen.
+            if (linked.length && norm(data.what) === norm(linked.map((t) => t.name).join(', '))) data.what = '';
         }
 
         const missing = [];
-        if (!data.what) missing.push(fWhat);
+        if (!data.what && !data.things.length) missing.push(fWhat);
         if (!data.person) missing.push(fPerson);
         if (missing.length) {
-            showError('Bitte „Was“ und „' + fPersonLabel.textContent + '“ ausfüllen.', missing);
+            const whatHint = data.dir === 'out' && things.length ? '„Was“ (Titel oder eins deiner Dinge)' : '„Was“';
+            showError(missing.length === 2
+                ? 'Bitte ' + whatHint + ' und „' + fPersonLabel.textContent + '“ ausfüllen.'
+                : 'Bitte ' + (missing[0] === fWhat ? whatHint : '„' + fPersonLabel.textContent + '“') + ' ausfüllen.', missing);
             return;
         }
         if (data.until && data.until < data.since) {
@@ -1514,7 +1636,7 @@
     });
 
     function confirmDelete(it) {
-        return confirm('„' + it.what + '“ (' + (it.dir === 'in' ? 'von ' : 'an ') + it.person + ') wirklich löschen?');
+        return confirm('„' + titleOf(it) + '“ (' + (it.dir === 'in' ? 'von ' : 'an ') + it.person + ') wirklich löschen?');
     }
 
     $('quickDates').addEventListener('click', (e) => {
@@ -1535,6 +1657,7 @@
 
     function startEdit(it) {
         editingId = it.id;
+        formThings = new Set(linkedThings(it).map((t) => t.id));
         setFormDir(it.dir);
         fWhat.value = it.what;
         fPerson.value = it.person;
@@ -1585,7 +1708,8 @@
 
     function matchesSearch(it, q) {
         if (!q) return true;
-        return [it.what, it.person, it.note].some((v) => (v || '').toLowerCase().includes(q));
+        return [it.what, it.person, it.note, ...linkedThings(it).map((t) => t.name)]
+            .some((v) => (v || '').toLowerCase().includes(q));
     }
 
     function matchesDir(it, key) {
@@ -1632,6 +1756,8 @@
         }).join('');
 
         renderDispo();
+
+        $('listSummary').textContent = open.length ? open.length + ' offen' : '';
 
         // Namen für die Autovervollständigung
         const names = new Set();
@@ -1746,7 +1872,7 @@
         const lend = e.target.closest('[data-lend]');
         if (lend) {
             const t = things.find((x) => x.id === lend.dataset.lend);
-            if (t) openNew('out', t.name);
+            if (t) openNew('out', t.id);
             return;
         }
         const edit = e.target.closest('[data-edit]');
@@ -1775,7 +1901,7 @@
         // Vorschläge: was du schon mindestens zweimal verliehen hast.
         const counts = new Map();
         items.forEach((it) => {
-            if (it.dir !== 'out' || thingByName(it.what)) return;
+            if (it.dir !== 'out' || !it.what.trim() || linkedThings(it).length || thingByName(it.what)) return;
             const k = norm(it.what);
             const c = counts.get(k) || { name: it.what.trim(), n: 0 };
             c.n++;
@@ -1839,7 +1965,7 @@
         // Einträge, die bisher nur über den Namen dazugehörten, bekommen die
         // feste Verknüpfung, damit sie nach dem Umbenennen dabei bleiben.
         items.forEach((it) => {
-            if (it.dir === 'out' && !it.thing && belongsTo(it, t)) it.thing = t.id;
+            if (it.dir === 'out' && !linkedThings(it).length && belongsTo(it, t)) it.things = [t.id];
         });
         t.name = name;
         save();
@@ -1857,8 +1983,15 @@
         const btn = e.target.closest('[data-del]');
         if (!btn) return;
         // Die Einträge bleiben erhalten, sie tauchen nur nicht mehr unter
-        // "Meine Dinge" auf.
-        things = things.filter((x) => x.id !== btn.dataset.del);
+        // "Meine Dinge" auf. Wer bisher nur über die Namen der Dinge betitelt
+        // war, bekommt den bisherigen Titel fest eingetragen.
+        const id = btn.dataset.del;
+        items.forEach((it) => {
+            if (!it.things.includes(id)) return;
+            if (!it.what.trim()) it.what = titleOf(it);
+            it.things = it.things.filter((x) => x !== id);
+        });
+        things = things.filter((x) => x.id !== id);
         save();
         renderThings();
         render();
@@ -1902,10 +2035,18 @@
             actions = '<button type="button" class="act-pay" data-act="pay">' + (isIn ? 'Bezahlt' : 'Geld erhalten') + '</button>' + actions;
         }
 
+        // Verknüpfte Dinge als kleine Marken – nur nötig, wenn ein eigener
+        // Titel sie nicht ohnehin schon nennt.
+        const linked = linkedThings(it);
+        const thingTags = linked.length && it.what.trim() && norm(it.what) !== norm(linked.map((t) => t.name).join(', '))
+            ? '<div class="item-things" aria-label="Meine Dinge">' +
+              linked.map((t) => '<span>' + escapeHtml(t.name) + '</span>').join('') + '</div>'
+            : '';
+
         return '<div class="item ' + cls + '" data-id="' + escapeAttr(it.id) + '" tabindex="0">' +
             '<div class="item-head"><div>' +
-                '<div class="item-what">' + escapeHtml(it.what) + '</div>' +
-                '<div class="item-who">' + who + '</div>' +
+                '<div class="item-what">' + escapeHtml(titleOf(it)) + '</div>' +
+                '<div class="item-who">' + who + '</div>' + thingTags +
             '</div><div class="badges"><span class="badge ' + badge.cls + '">' + badge.text + '</span>' +
                 (payBadge ? '<span class="badge ' + payBadge.cls + '">' + payBadge.text + '</span>' : '') +
             '</div></div>' +
@@ -1991,7 +2132,7 @@
     // Tab anzuzeigen.
     $('exportBtn').addEventListener('click', () => {
         const now = new Date();
-        const json = JSON.stringify({ app: 'gone', version: 4, exported: now.toISOString(), items, things }, null, 2);
+        const json = JSON.stringify({ app: 'gone', version: 5, exported: now.toISOString(), items, things }, null, 2);
         const blob = new Blob([json], { type: 'application/octet-stream' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -2023,31 +2164,67 @@
             alert('In der Datei wurden keine Einträge gefunden.');
             return;
         }
-        // Zusammenführen: gleiche ID → importierte Version gewinnt, neue werden ergänzt.
-        const byId = new Map(items.map((it) => [it.id, it]));
-        let added = 0, updated = 0;
-        incoming.forEach((it) => {
-            if (byId.has(it.id)) updated++; else added++;
-            byId.set(it.id, it);
-        });
-        items = [...byId.values()];
-        // Dinge: gleiche ID → Name aus dem Backup; gleicher Name → nicht doppelt anlegen.
+        // Dinge zuerst: gleiche ID → Name aus dem Backup; gleicher Name unter
+        // anderer ID → nicht doppelt anlegen, sondern das vorhandene Ding
+        // verwenden (die Einträge werden unten darauf umgeschrieben).
+        const idMap = new Map();
         let thingsAdded = 0;
         incomingThings.forEach((t) => {
             const same = things.find((x) => x.id === t.id);
             const name = t.name.trim();
+            const dup = thingByName(name);
             if (same) {
-                const dup = thingByName(name);
                 if (!dup || dup.id === same.id) same.name = name;
-            } else if (!thingByName(name)) {
+            } else if (dup) {
+                idMap.set(t.id, dup.id);
+            } else {
                 things.push({ id: t.id, name });
                 thingsAdded++;
             }
         });
+        // Einträge zusammenführen: gleiche ID → importierte Version gewinnt,
+        // neue werden ergänzt.
+        const byId = new Map(items.map((it) => [it.id, it]));
+        let added = 0, updated = 0;
+        incoming.forEach((it) => {
+            it.things = [...new Set(it.things.map((id) => idMap.get(id) || id))];
+            if (byId.has(it.id)) updated++; else added++;
+            byId.set(it.id, it);
+        });
+        items = [...byId.values()];
         save();
         render();
         alert('Backup eingelesen: ' + plural(added, 'neuer Eintrag', 'neue Einträge') + ', ' + updated + ' aktualisiert' +
             (thingsAdded ? ', ' + plural(thingsAdded, 'neues Ding', 'neue Dinge') : '') + '.');
+    });
+
+    /* ---------- Kacheln ein-/ausklappen ---------- */
+
+    function loadView() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}');
+            return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    const collapsed = loadView();
+
+    function setCollapsed(panel, yes) {
+        panel.classList.toggle('collapsed', yes);
+        panel.querySelector('.panel-toggle').setAttribute('aria-expanded', String(!yes));
+    }
+
+    document.querySelectorAll('.panel[data-panel]').forEach((panel) => {
+        setCollapsed(panel, collapsed[panel.dataset.panel] === true);
+        panel.querySelector('.panel-toggle').addEventListener('click', () => {
+            const key = panel.dataset.panel;
+            const yes = !panel.classList.contains('collapsed');
+            setCollapsed(panel, yes);
+            if (yes) collapsed[key] = true; else delete collapsed[key];
+            try { localStorage.setItem(VIEW_KEY, JSON.stringify(collapsed)); } catch (e) { /* nur Ansicht */ }
+        });
     });
 
     // Bei Tageswechsel (Tab lange offen) Status neu berechnen.
