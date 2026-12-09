@@ -2630,8 +2630,15 @@
         }
         // Einträge, die bisher nur über den Namen dazugehörten, bekommen die
         // feste Verknüpfung, damit sie nach dem Umbenennen dabei bleiben.
+        // Steht im Titel nur der bisherige Name (bzw. die Namen der
+        // verknüpften Dinge), wird er geleert – sonst bliebe dort der alte
+        // Text stehen, statt dem neuen Namen zu folgen.
         items.forEach((it) => {
-            if (it.dir === 'out' && !linkedThings(it).length && belongsTo(it, t)) it.things = [t.id];
+            if (it.dir !== 'out' || !belongsTo(it, t)) return;
+            if (!linkedThings(it).length) it.things = [t.id];
+            const linked = linkedUnits(it);
+            const w = norm(it.what);
+            if (w && ((linked.length === 1 && w === norm(t.name)) || w === norm(unitsLabel(linked)) || w === norm(linked.map((x) => x.t.name).join(', ')))) it.what = '';
         });
         t.name = name;
         save();
