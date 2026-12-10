@@ -307,7 +307,8 @@
         color: var(--theme-text-strong);
     }
 
-    #formTitle:focus {
+    #formTitle:focus,
+    #returnTitle:focus {
         outline: none;
     }
 
@@ -1208,6 +1209,74 @@
         background: var(--danger-light);
     }
 
+    /* ---------- Rückgabe prüfen ---------- */
+
+    .return-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .return-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        min-height: 48px;
+        padding: 6px 12px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-color);
+        cursor: pointer;
+    }
+
+    .return-row .name {
+        flex: 1;
+        min-width: 110px;
+        overflow-wrap: anywhere;
+    }
+
+    .return-row input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+        margin: 0;
+        flex-shrink: 0;
+        accent-color: var(--success);
+        cursor: pointer;
+    }
+
+    .return-row .thing-input {
+        width: 68px;
+    }
+
+    .return-row .state {
+        min-width: 84px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .return-row.is-done {
+        border-color: var(--success);
+        background: var(--success-light);
+    }
+
+    .return-row.is-done .state {
+        color: var(--success);
+    }
+
+    .return-row.is-wrong {
+        border-color: var(--danger);
+    }
+
+    .return-row.is-wrong .state {
+        color: var(--danger);
+    }
+
     .empty-hint {
         text-align: center;
         color: var(--text-muted);
@@ -1371,6 +1440,21 @@
         <div class="form-actions">
             <span class="spacer"></span>
             <button type="button" class="btn btn-primary" id="thingsDone">Fertig</button>
+        </div>
+    </form>
+    </dialog>
+
+    <!-- Rückgabe: erst abhaken, ob alle verliehenen Dinge wieder da sind. -->
+    <dialog id="returnDialog" aria-labelledby="returnTitle">
+    <form id="returnForm" novalidate>
+        <h2 id="returnTitle" tabindex="-1" autofocus>Ist alles wieder da?</h2>
+        <p class="dialog-text" id="returnText"></p>
+        <ul class="return-list" id="returnList"></ul>
+        <div class="form-error" id="returnError" role="alert" hidden></div>
+        <div class="form-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" id="returnCancel">Abbrechen</button>
+            <button type="submit" class="btn btn-primary">Zurückbekommen</button>
         </div>
     </form>
     </dialog>
@@ -2768,6 +2852,98 @@
 
     $('thingsDone').addEventListener('click', () => thingsDialog.close());
 
+    /* ---------- Rückgabe prüfen ---------- */
+
+    const returnDialog = $('returnDialog'), returnList = $('returnList'), returnError = $('returnError');
+    let returningId = null;
+
+    // Jedes verknüpfte Ding muss abgehakt werden; bei mehreren Stück wird die
+    // zurückbekommene Anzahl eingetragen.
+    function openReturn(it) {
+        returningId = it.id;
+        const units = linkedUnits(it);
+        $('returnText').textContent = (it.what.trim() ? '„' + it.what.trim() + '“ von ' : 'Von ') + it.person + ': ' +
+            (units.some((x) => x.n > 1)
+                ? 'Hake ab, was du zurückbekommen hast, und trag bei mehreren Stück die Anzahl ein.'
+                : 'Hake ab, was du zurückbekommen hast.');
+        returnList.innerHTML = units.map((x) => {
+            const name = escapeAttr(x.t.name);
+            return '<li><label class="return-row" data-name="' + name + '" data-n="' + x.n + '">' + (x.n > 1
+                ? '<span class="name">' + escapeHtml(x.t.name) + '</span>' +
+                  '<input class="thing-input qty-input" type="number" min="0" max="' + x.n + '" step="1" inputmode="numeric" autocomplete="off" aria-label="Zurückbekommene Anzahl ' + name + '">' +
+                  '<span class="state" aria-live="polite"></span>'
+                : '<input type="checkbox"><span class="name">' + escapeHtml(x.t.name) + '</span>') + '</label></li>';
+        }).join('');
+        returnRows().forEach((row) => syncReturnRow(row, false));
+        returnError.hidden = true;
+        returnDialog.showModal();
+    }
+
+    function returnRows() {
+        return [...returnList.querySelectorAll('.return-row')];
+    }
+
+    // Wie viele Stück noch fehlen: 0 = alles da, negativ = mehr als verliehen,
+    // NaN = noch keine (oder keine gültige) Anzahl eingetragen.
+    function returnMissing(row) {
+        const input = row.querySelector('input');
+        if (input.type === 'checkbox') return input.checked ? 0 : 1;
+        const t = input.value.trim();
+        return /^\d+$/.test(t) ? Number(row.dataset.n) - Number(t) : NaN;
+    }
+
+    // Farbe und Hinweis einer Zeile; strict kreidet auch noch Unausgefülltes an.
+    function syncReturnRow(row, strict) {
+        const missing = returnMissing(row);
+        const state = row.querySelector('.state');
+        row.classList.toggle('is-done', missing === 0);
+        row.classList.toggle('is-wrong', missing !== 0 && (strict || (!!state && !Number.isNaN(missing))));
+        if (state) {
+            state.textContent = Number.isNaN(missing) ? 'von ' + row.dataset.n
+                : missing === 0 ? 'alle ' + row.dataset.n + ' da'
+                : missing > 0 ? missing + ' von ' + row.dataset.n + (missing === 1 ? ' fehlt' : ' fehlen')
+                : 'nur ' + row.dataset.n + ' verliehen';
+        }
+    }
+
+    returnList.addEventListener('input', (e) => {
+        const row = e.target.closest('.return-row');
+        if (!row) return;
+        syncReturnRow(row, false);
+        returnError.hidden = true;
+    });
+
+    $('returnForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rows = returnRows();
+        const wrong = rows.filter((row) => returnMissing(row) !== 0);
+        if (wrong.length) {
+            rows.forEach((row) => syncReturnRow(row, true));
+            returnError.textContent = wrong.map((row) => {
+                const missing = returnMissing(row), name = '„' + row.dataset.name + '“';
+                if (Number.isNaN(missing)) return 'Bei ' + name + ' fehlt die Anzahl.';
+                if (missing < 0) return 'Von ' + name + ' hast du nur ' + row.dataset.n + ' verliehen.';
+                if (row.dataset.n === '1') return name + ' ist noch nicht abgehakt.';
+                return 'Von ' + name + (missing === 1 ? ' fehlt' : ' fehlen') + ' noch ' + missing + '.';
+            }).join(' ');
+            returnError.hidden = false;
+            wrong[0].querySelector('input').focus();
+            return;
+        }
+        const it = items.find((x) => x.id === returningId);
+        if (it) it.returned = today();
+        save();
+        returnDialog.close();
+        render();
+    });
+
+    $('returnCancel').addEventListener('click', () => returnDialog.close());
+
+    returnDialog.addEventListener('close', () => {
+        returningId = null;
+        returnList.innerHTML = '';
+    });
+
     // Welche Filter der Einträge zu einer Zahl oben gehören – genau die
     // Einträge, die dort gezählt werden.
     const STAT_VIEWS = {
@@ -2868,6 +3044,11 @@
 
         switch (btn.dataset.act) {
             case 'return':
+                // Mit Dingen aus "Meine Dinge": erst prüfen, ob alles da ist.
+                if (linkedUnits(it).length) {
+                    openReturn(it);
+                    return;
+                }
                 it.returned = today();
                 break;
             case 'reopen':
