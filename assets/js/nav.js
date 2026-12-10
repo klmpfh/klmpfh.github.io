@@ -145,10 +145,13 @@
     // Als installierte App (Standalone-Modus, z. B. auf dem Handy-Homescreen)
     // liegt jede Unterseite per manifest.json "scope" isoliert für sich - ein
     // Sprung zu einem anderen Tool oder zur Startseite würde ohnehin aus der
-    // App heraus in den normalen Browser wechseln. Deshalb bekommt der Header
-    // dort nur noch den Hell/Dunkel-Umschalter statt Logo/Menü mit Tool-Liste.
+    // App heraus in den normalen Browser wechseln. Deshalb zeigt der Header
+    // dort nur den Titel der Seite (mittig) und den Hell/Dunkel-Umschalter
+    // statt Logo/Menü mit Tool-Liste. Der Seitenkopf mit Titel und Spruch
+    // (Klasse "app-header") entfällt dafür, siehe CSS unten.
     var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
         window.navigator.standalone === true;
+    if (isStandalone) document.documentElement.classList.add('is-standalone');
 
     var style = document.createElement('style');
     style.textContent =
@@ -177,8 +180,13 @@
         '.site-nav-divider{height:1px;background:var(--theme-border);margin:5px 4px;}' +
         '@media (max-width:520px){.site-nav{padding:0 14px;}.site-nav-toggle-label{display:none;}' +
         '.site-nav-toggle{padding:7px 10px;}.site-nav-menu{right:14px;}}' +
-        '.site-nav-standalone{justify-content:flex-end;}' +
-        '.site-nav-theme-toggle-standalone{display:flex;align-items:center;width:auto;background:none;cursor:pointer;' +
+        // Links bleibt eine leere Spalte, so breit wie die des Umschalters
+        // rechts - dadurch steht der Titel wirklich in der Mitte.
+        '.site-nav-standalone{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;}' +
+        '.site-nav-title{grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' +
+        'font-weight:700;font-size:18px;letter-spacing:0.3px;color:var(--theme-accent-strong);}' +
+        '.is-standalone .app-header{display:none;}' +
+        '.site-nav-theme-toggle-standalone{grid-column:3;justify-self:end;display:flex;align-items:center;gap:5px;width:auto;background:none;cursor:pointer;' +
         'border:1px solid var(--theme-border);border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;' +
         'color:var(--theme-text-muted);font-family:inherit;transition:border-color .15s,color .15s;}' +
         '.site-nav-theme-toggle-standalone:hover{border-color:var(--theme-accent);color:var(--theme-accent);}';
@@ -188,23 +196,43 @@
     nav.className = 'site-nav';
 
     if (isStandalone) {
-        // Installierte App: nur der Hell/Dunkel-Umschalter bleibt, direkt
-        // klickbar statt hinter einem Menü versteckt - Logo/Startseiten-Link
-        // und Tool-Liste entfallen (siehe Begründung oben bei isStandalone).
+        // Installierte App: nur Seitentitel und Hell/Dunkel-Umschalter bleiben,
+        // letzterer direkt klickbar statt hinter einem Menü versteckt -
+        // Logo/Startseiten-Link und Tool-Liste entfallen (siehe Begründung
+        // oben bei isStandalone).
         nav.classList.add('site-nav-standalone');
+
+        var currentTool = tools.filter(function (tool) { return tool.key === currentKey; })[0];
+        var standaloneTitle = document.createElement('div');
+        standaloneTitle.className = 'site-nav-title';
+        standaloneTitle.setAttribute('role', 'heading');
+        standaloneTitle.setAttribute('aria-level', '1');
+        standaloneTitle.textContent = currentTool ? currentTool.label : document.title;
+
+        // Auf schmalen Bildschirmen nur das Symbol zeigen (per CSS wie bei
+        // "Menü"), sonst bliebe neben dem mittigen Titel nicht genug Platz.
+        var showThemeLabel = function () {
+            var label = THEME_LABELS[currentThemeMode];
+            var gap = label.indexOf(' ');
+            standaloneThemeToggle.innerHTML = '<span aria-hidden="true">' + label.slice(0, gap) + '</span>' +
+                '<span class="site-nav-toggle-label" aria-hidden="true">' + label.slice(gap + 1) + '</span>';
+            standaloneThemeToggle.setAttribute('aria-label', label.slice(gap + 1));
+            standaloneThemeToggle.title = label.slice(gap + 1);
+        };
 
         var standaloneThemeToggle = document.createElement('button');
         standaloneThemeToggle.type = 'button';
         standaloneThemeToggle.className = 'site-nav-theme-toggle-standalone';
-        standaloneThemeToggle.textContent = THEME_LABELS[currentThemeMode];
+        showThemeLabel();
         standaloneThemeToggle.addEventListener('click', function () {
             var idx = THEME_MODES.indexOf(currentThemeMode);
             currentThemeMode = THEME_MODES[(idx + 1) % THEME_MODES.length];
             try { localStorage.setItem(THEME_KEY, currentThemeMode); } catch (err) { /* localStorage evtl. nicht verfügbar (privater Modus) */ }
             applyThemeMode(currentThemeMode);
-            standaloneThemeToggle.textContent = THEME_LABELS[currentThemeMode];
+            showThemeLabel();
         });
 
+        nav.appendChild(standaloneTitle);
         nav.appendChild(standaloneThemeToggle);
         scriptEl.insertAdjacentElement('afterend', nav);
         return;

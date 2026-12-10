@@ -953,7 +953,7 @@
         }[current]();
 
         return h('div', null,
-            h('header', { class: 'page-head' },
+            h('header', { class: 'page-head app-header' },
                 h('h1', null, 'Kwidt'),
                 h('p', null, 'Gemeinsame Ausgaben aufteilen, bis alle kwidt sind.')),
             h('nav', { class: 'tabs', 'aria-label': 'Bereiche der Startseite' }, HOME_TABS.map(function (t) {

@@ -15,7 +15,7 @@
  * install() legt unter dem neuen Namen einen frischen Cache an, activate()
  * räumt danach alle älteren Versionen weg.
  * ========================================================================== */
-var ASSET_VERSION = '26';
+var ASSET_VERSION = '27';
 var CACHE_VERSION = 'sport-v' + ASSET_VERSION;
 var V = '?v=' + ASSET_VERSION;
 
@@ -57,7 +57,7 @@ self.addEventListener('activate', function (event) {
         caches.keys()
             .then(function (keys) {
                 return Promise.all(keys
-                    .filter(function (key) { return key !== CACHE_VERSION; })
+                    .filter(function (key) { return key.indexOf('sport-') === 0 && key !== CACHE_VERSION; })
                     .map(function (key) { return caches.delete(key); }));
             })
             .then(function () { return self.clients.claim(); })
