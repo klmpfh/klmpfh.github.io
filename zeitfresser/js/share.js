@@ -84,7 +84,8 @@ function shareLegendRows(sc, colors) {
     return rows;
 }
 
-function renderShareCanvas(sc) {
+function renderShareCanvas(scenario) {
+    const sc = scopedScenario(scenario);
     const t = shareTheme();
     const colors = computeColors(sc);
     const days = computeDayRows(sc, colors);
@@ -95,7 +96,7 @@ function renderShareCanvas(sc) {
     // Höhen vorab bestimmen
     const headH = 92;
     const barHeadH = 22, weekRowH = 34, dayRowH = 28, rowGap = 8;
-    const barsH = barHeadH + weekRowH + 14 + 7 * (dayRowH + rowGap);
+    const barsH = barHeadH + weekRowH + 14 + (days.length - 1) * (dayRowH + rowGap);
     const sunSize = 380;
     const legRowH = 26;
     const legendH = legend.length * legRowH + (sun.total - ref > EPS ? 40 : 0);
@@ -126,6 +127,7 @@ function renderShareCanvas(sc) {
     let sub = fmtHours(sun.total) + ' von ' + fmtHours(ref) + ' pro Woche verplant · ' +
         (free >= -EPS ? fmtHours(Math.max(0, free)) + ' frei' : fmtHours(-free) + ' zu viel');
     if (sc.hoursPerDay !== 24) sub += ' · Bezug ' + fmtHours(sc.hoursPerDay) + ' pro Tag';
+    if (dayCount(sc) < 7) sub += ' · ' + fmtDays(sc.days);
     ctx.fillText(sub, L, y + 54);
     y += headH;
 

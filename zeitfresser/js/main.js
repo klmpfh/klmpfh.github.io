@@ -21,6 +21,16 @@ function renderScenarioBar() {
         hpd.value = fmtNumber(sc.hoursPerDay);
         hpd.classList.remove('invalid');
     }
+    renderScenarioDays();
+}
+
+function renderScenarioDays() {
+    const sc = activeScenario();
+    document.querySelectorAll('#scenarioDays .day-chip').forEach((chip, d) => {
+        const last = sc.days[d] && dayCount(sc) === 1;
+        chip.setAttribute('aria-pressed', String(sc.days[d]));
+        chip.title = DAY_LONG[d] + (last ? ' – mindestens ein Wochentag muss gewählt sein' : '');
+    });
 }
 
 function renderAll() {
@@ -139,7 +149,7 @@ function initStickyCharts() {
 
 /** Kurzinfo in den Box-Überschriften – vor allem für eingeklappte Boxen. */
 function updatePanelSummaries() {
-    const sc = activeScenario();
+    const sc = scopedScenario(activeScenario());
     const ref = weekRef(sc);
     const total = sumWeekly(sc.nodes);
 
@@ -156,7 +166,8 @@ function updatePanelSummaries() {
     }
 
     set('sumScenario', (sc.name.trim() || 'Ohne Namen') +
-        (sc.hoursPerDay !== 24 ? ' · ' + fmtShort(sc.hoursPerDay) + ' h/Tag' : ''));
+        (sc.hoursPerDay !== 24 ? ' · ' + fmtShort(sc.hoursPerDay) + ' h/Tag' : '') +
+        (dayCount(sc) < 7 ? ' · ' + fmtDays(sc.days) : ''));
 
     const subs = sc.nodes.reduce((s, n) => s + n.children.length, 0);
     set('sumEditor', sc.nodes.length + (sc.nodes.length === 1 ? ' Thema' : ' Themen') +
@@ -222,6 +233,20 @@ function initScenarioBar() {
     });
     hpd.addEventListener('focusout', () => renderScenarioBar());
 
+    const dayChips = document.getElementById('scenarioDays');
+    DAY_SHORT.forEach((short, d) => {
+        const chip = el('button', 'day-chip', short);
+        chip.type = 'button';
+        chip.addEventListener('click', () => {
+            const sc = activeScenario();
+            if (sc.days[d] && dayCount(sc) === 1) return;   // ganz ohne Tage gäbe es nichts zu rechnen
+            sc.days[d] = !sc.days[d];
+            renderScenarioDays();
+            onChange('hard');
+        });
+        dayChips.appendChild(chip);
+    });
+
     document.getElementById('btnNew').addEventListener('click', () => {
         const sc = createScenario(uniqueScenarioName('Neues Szenario'));
         store.scenarios.push(sc);
@@ -239,6 +264,7 @@ function initScenarioBar() {
             id: uid(),
             name: uniqueScenarioName((src.name.trim() || 'Szenario') + ' (Kopie)'),
             hoursPerDay: src.hoursPerDay,
+            days: src.days.slice(),
             nodes: cloneNodesWithNewIds(src.nodes)
         };
         store.scenarios.splice(store.scenarios.indexOf(src) + 1, 0, copy);

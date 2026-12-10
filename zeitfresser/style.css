@@ -209,7 +209,8 @@ header p {
 
 /* ── Formularfelder ── */
 
-.field label {
+.field label,
+.field-label {
     display: block;
     font-size: 10.5px;
     font-weight: 700;
@@ -333,6 +334,15 @@ button:focus-visible {
     flex: 0 0 120px;
 }
 
+.scenario-bar .field-days {
+    flex: 0 0 auto;
+}
+
+.field-days .day-chip {
+    width: 32px;
+    height: 40px;
+}
+
 .scenario-actions {
     display: flex;
     flex-wrap: wrap;
@@ -345,6 +355,16 @@ button:focus-visible {
 }
 
 @media (max-width: 640px) {
+    .scenario-bar .field-days {
+        flex: 1 1 100%;
+    }
+
+    .field-days .day-chip {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+    }
+
     .scenario-io {
         padding-left: 0;
         border-left: none;

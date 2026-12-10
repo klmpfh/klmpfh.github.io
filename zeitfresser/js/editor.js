@@ -110,6 +110,7 @@ function buildNode(node, parent, colors, index, count) {
     // Erst die Einheit wählen, dann den Wert eintragen.
     amountWrap.append(per, amount);
 
+    const scDays = activeScenario().days;
     const days = el('div', 'node-days');
     days.setAttribute('role', 'group');
     days.setAttribute('aria-label', 'Wochentage');
@@ -119,8 +120,11 @@ function buildNode(node, parent, colors, index, count) {
         chip.dataset.action = 'day';
         chip.dataset.day = d;
         chip.title = DAY_LONG[d];
-        chip.setAttribute('aria-pressed', String(node.days[d]));
-        if (parent && !parent.days[d]) {
+        chip.setAttribute('aria-pressed', String(node.days[d] && scDays[d]));
+        if (!scDays[d]) {
+            chip.disabled = true;
+            chip.title = DAY_LONG[d] + ' – im Szenario nicht gewählt';
+        } else if (parent && !parent.days[d]) {
             chip.disabled = true;
             chip.title = DAY_LONG[d] + ' – beim Thema nicht gewählt';
         }
@@ -181,7 +185,7 @@ function buildSumActions(node) {
 
 /** Infozeilen und Platzhalter jedes Punkts neu berechnen (ohne den Baum neu aufzubauen). */
 function updateInfos() {
-    const sc = activeScenario();
+    const sc = scopedScenario(activeScenario());
     const ref = weekRef(sc);
     walk(sc.nodes, node => {
         const wrap = document.querySelector('.node[data-id="' + node.id + '"]');
@@ -196,7 +200,7 @@ function updateInfos() {
         let over = false;
 
         if (!n) {
-            info.appendChild(el('span', 'info-hint', '⚠ Keine Wochentage gewählt – zählt nicht mit.'));
+            info.appendChild(el('span', 'info-hint', '⚠ Keine Wochentage des Szenarios gewählt – zählt nicht mit.'));
         } else {
             // Kurzform der Einheiten: h/T = Stunden pro Tag, h/W = Stunden pro Woche.
             const perDay = h => fmtNumber(h) + ' h/T';
@@ -412,8 +416,9 @@ function initEditor(onChange) {
         const hit = nodeFromEvent(e);
         if (!hit) return;
         const node = hit.node;
-        const w = weeklyHours(node);
-        const n = dayCount(node);
+        const scoped = scopedNode(node, activeScenario().days);
+        const w = weeklyHours(scoped);
+        const n = dayCount(scoped);
         // Einheit wechseln, ohne den Wochenwert zu verändern (Automatik bleibt ohne eigenen Wert).
         node.per = e.target.value === 'day' ? 'day' : 'week';
         if (n && !isAutoSum(node)) node.amount = node.per === 'day' ? w / n : w;
@@ -466,7 +471,7 @@ function initEditor(onChange) {
             }
             case 'sum-set':
             case 'sum-auto':
-                node.amount = btn.dataset.action === 'sum-set' ? childrenAmount(node) : 0;
+                node.amount = btn.dataset.action === 'sum-set' ? childrenAmount(scopedNode(node, activeScenario().days)) : 0;
                 // Der Knopf verschwindet; die Einheit fokussieren statt des Werts (sonst geht am Handy die Tastatur auf).
                 onChange('hard', { focus: node.id, selector: '.node-per' });
                 break;

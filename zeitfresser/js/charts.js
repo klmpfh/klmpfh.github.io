@@ -21,6 +21,8 @@
  * Tag aus seinen Unterpunkten plus dem Rest: beim Tageswert, was an diesem Tag
  * fehlt, beim Wochenwert so verteilt, dass die Tage möglichst gleich voll werden.
  *
+ * Tage, die im Szenario nicht gewählt sind, fehlen ganz.
+ *
  * Maßstab: Alle Zeilen teilen sich denselben, damit dieselbe Stundenzahl an
  * jedem Tag gleich lang ist. Ist ein Tag überbucht, werden deshalb alle
  * Zeilen entsprechend kürzer, statt nur diesen Tag zu stauchen.
@@ -105,10 +107,12 @@ function collectSegments(nodes, day, colors) {
 
 /** Zeile "Woche" plus je eine Zeile pro Wochentag, mit Summe und freier Zeit.
  *  full = Stunden, die der vollen Breite entsprechen: für alle Tage gleich, für
- *  die Woche das Siebenfache. */
+ *  die Woche das Vielfache der gewählten Wochentage. */
 function computeDayRows(sc, colors) {
     const rows = [{ day: null, short: 'Woche', long: 'der Woche', ref: weekRef(sc) }];
-    for (let d = 0; d < 7; d++) rows.push({ day: d, short: DAY_SHORT[d], long: 'am ' + DAY_LONG[d], ref: sc.hoursPerDay });
+    sc.days.forEach((on, d) => {
+        if (on) rows.push({ day: d, short: DAY_SHORT[d], long: 'am ' + DAY_LONG[d], ref: sc.hoursPerDay });
+    });
     rows.forEach(r => {
         r.segs = collectSegments(sc.nodes, r.day, colors);
         r.total = r.segs.reduce((s, x) => s + x.hours, 0);
@@ -402,7 +406,7 @@ function renderLegend(el, sc, colors) {
 }
 
 function renderCharts() {
-    const sc = activeScenario();
+    const sc = scopedScenario(activeScenario());
     const colors = computeColors(sc);
     renderDays(document.getElementById('days'), sc, colors);
     renderSunburst(document.getElementById('sunburst'), sc, colors);

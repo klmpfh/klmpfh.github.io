@@ -2,7 +2,7 @@
  *
  * Zeitstempel je Feld und das Zusammenführen stehen in assets/js/sync-core.js.
  * Abgeglichen wird eine flache Form der Szenarien (plain):
- *   { scenarios: [{ id, name, hoursPerDay, pos,
+ *   { scenarios: [{ id, name, hoursPerDay, days, pos,
  *                   nodes: [{ id, name, value: [amount, per], days, colorSlot, parent, pos }] }] }
  *  - value: Wert und Einheit gehören zusammen, es gewinnt immer das ganze Paar.
  *  - parent ('' = Thema) und pos: So bleibt ein Punkt derselbe, wenn er in ein anderes
@@ -73,7 +73,7 @@ const SYNC = (() => {
                     id: n.id, name: n.name, value: [n.amount, n.per], days: n.days.slice(), colorSlot: n.colorSlot,
                     parent: parent ? parent.id : '', pos: n.pos
                 }));
-                return { id: sc.id, name: sc.name, hoursPerDay: sc.hoursPerDay, pos: sc.pos, nodes: nodes };
+                return { id: sc.id, name: sc.name, hoursPerDay: sc.hoursPerDay, days: sc.days.slice(), pos: sc.pos, nodes: nodes };
             })
         };
     }
@@ -101,7 +101,7 @@ const SYNC = (() => {
             tops.sort(byPos).forEach(t => t.children.sort(byPos).forEach(c => {
                 c.days = c.days.map((d, i) => d && t.days[i]);
             }));
-            return Object.assign(sanitizeScenario({ id: sc.id, name: sc.name, hoursPerDay: sc.hoursPerDay, pos: sc.pos }), { nodes: tops });
+            return Object.assign(sanitizeScenario({ id: sc.id, name: sc.name, hoursPerDay: sc.hoursPerDay, days: sc.days, pos: sc.pos }), { nodes: tops });
         }
 
         const scenarios = data.scenarios.filter(CORE.isObj).map(nested).sort(byPos);
@@ -119,7 +119,7 @@ const SYNC = (() => {
 
     /** Inhalt eines Szenarios ohne Kennungen. */
     function signature(sc) {
-        return JSON.stringify([sc.name, sc.hoursPerDay].concat(ordered(sc).map(n => [n.parent ? 1 : 0, n.name, n.value, n.days, n.parent ? 0 : n.colorSlot])));
+        return JSON.stringify([sc.name, sc.hoursPerDay, sc.days].concat(ordered(sc).map(n => [n.parent ? 1 : 0, n.name, n.value, n.days, n.parent ? 0 : n.colorSlot])));
     }
 
     function exampleSignature() {

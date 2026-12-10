@@ -3,7 +3,7 @@
  * Aufbau im localStorage (Schlüssel STORE_KEY):
  *   { version: 1, activeId, scenarios: [Szenario, ...], stamps }
  * Szenario:
- *   { id, name, hoursPerDay, nodes: [Knoten, ...], pos }
+ *   { id, name, hoursPerDay, days: [Mo..So als bool], nodes: [Knoten, ...], pos }
  * Knoten (höchstens zwei Ebenen: Thema → Unterpunkte über children):
  *   { id, name, amount, per: 'week' | 'day', days: [Mo..So als bool],
  *     colorSlot (nur bei obersten Punkten relevant), collapsed, children, pos }
@@ -12,7 +12,11 @@
  *
  * Alles bezieht sich auf eine Woche. "amount" ist entweder der Wochenwert
  * (per = 'week') oder der Wert pro gewähltem Wochentag (per = 'day'). Die
- * Bezugsgröße der Woche ist 7 × hoursPerDay.
+ * Bezugsgröße der Woche ist hoursPerDay × Anzahl der Wochentage des Szenarios.
+ *
+ * Die Wochentage des Szenarios gelten für alle Punkte: Abgewählte Tage zählen
+ * nirgends mit, bleiben an den Punkten aber gespeichert und sind nach erneutem
+ * Anwählen wieder da. Gerechnet wird deshalb immer mit scopedScenario/scopedNode.
  *
  * Hat ein Thema Unterpunkte und keinen eigenen Wert (amount = 0), gilt
  * automatisch die Summe der Unterpunkte (siehe isAutoSum). Ist ein Wert
@@ -55,7 +59,7 @@ function createNode(opts) {
 }
 
 function createScenario(name) {
-    return { id: uid(), name: name, hoursPerDay: 24, nodes: [] };
+    return { id: uid(), name: name, hoursPerDay: 24, days: allDays(), nodes: [] };
 }
 
 function createExampleScenario() {
@@ -88,16 +92,19 @@ function createExampleScenario() {
 
 /* ── Laden / Speichern ── */
 
+function sanitizeDays(raw) {
+    return Array.isArray(raw) && raw.length === 7 ? raw.map(Boolean) : allDays();
+}
+
 function sanitizeNode(raw) {
     if (!raw || typeof raw !== 'object') return null;
-    const days = Array.isArray(raw.days) && raw.days.length === 7 ? raw.days.map(Boolean) : allDays();
     const amount = Number(raw.amount);
     return {
         id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
         name: typeof raw.name === 'string' ? raw.name : '',
         amount: isFinite(amount) && amount >= 0 ? amount : 0,
         per: raw.per === 'day' ? 'day' : 'week',
-        days: days,
+        days: sanitizeDays(raw.days),
         colorSlot: Number.isInteger(raw.colorSlot) ? ((raw.colorSlot % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT : 0,
         collapsed: !!raw.collapsed,
         pos: Number.isFinite(raw.pos) ? raw.pos : null,
@@ -126,10 +133,12 @@ function limitDepth(nodes) {
 function sanitizeScenario(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const hpd = Number(raw.hoursPerDay);
+    const days = sanitizeDays(raw.days);
     return {
         id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
         name: typeof raw.name === 'string' ? raw.name : 'Szenario',
         hoursPerDay: isFinite(hpd) && hpd > 0 && hpd <= 24 ? hpd : 24,
+        days: days.some(Boolean) ? days : allDays(),
         pos: Number.isFinite(raw.pos) ? raw.pos : null,
         nodes: limitDepth(Array.isArray(raw.nodes) ? raw.nodes.map(sanitizeNode).filter(Boolean) : [])
     };
@@ -213,6 +222,19 @@ function cloneNodesWithNewIds(nodes) {
 
 /* ── Rechnen ── */
 
+/** Punkt samt Unterpunkten, nur mit den Wochentagen, die auch im Szenario gewählt sind. */
+function scopedNode(node, days) {
+    return Object.assign({}, node, {
+        days: node.days.map((on, d) => on && days[d]),
+        children: node.children.map(c => scopedNode(c, days))
+    });
+}
+
+function scopedScenario(sc) {
+    return Object.assign({}, sc, { nodes: sc.nodes.map(n => scopedNode(n, sc.days)) });
+}
+
+/** Anzahl der Wochentage eines Punkts oder Szenarios. */
 function dayCount(node) {
     return node.days.reduce((s, d) => s + (d ? 1 : 0), 0);
 }
@@ -304,7 +326,7 @@ function isEven(node) {
 }
 
 function weekRef(sc) {
-    return sc.hoursPerDay * 7;
+    return sc.hoursPerDay * dayCount(sc);
 }
 
 /* ── Export / Import (JSON) ── */
@@ -316,7 +338,7 @@ function scenarioToExport(sc) {
         app: EXPORT_APP,
         version: 1,
         exportedAt: new Date().toISOString(),
-        scenario: { name: sc.name, hoursPerDay: sc.hoursPerDay, nodes: sc.nodes }
+        scenario: { name: sc.name, hoursPerDay: sc.hoursPerDay, days: sc.days, nodes: sc.nodes }
     };
 }
 
