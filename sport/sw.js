@@ -5,7 +5,8 @@
  * -----------------------------------------------------------------------------
  * WICHTIG: Bei jeder inhaltlichen Änderung an index.html, style.css, js/*.js
  * oder den unten gelisteten Assets ASSET_VERSION erhöhen - und dieselbe Zahl
- * in index.html bei allen "?v=..."-Verweisen (style.css + js/*.js) eintragen.
+ * in index.html bei allen "?v=..."-Verweisen (style.css + js/*.js) eintragen
+ * (auch bei nav.js).
  *
  * Warum beides: CSS/JS kommen unten "cache-first" aus dem Cache, die Seite
  * selbst aber "network-first". Ohne neue ?v=-Nummer bekäme eine frisch
@@ -15,7 +16,7 @@
  * install() legt unter dem neuen Namen einen frischen Cache an, activate()
  * räumt danach alle älteren Versionen weg.
  * ========================================================================== */
-var ASSET_VERSION = '27';
+var ASSET_VERSION = '28';
 var CACHE_VERSION = 'sport-v' + ASSET_VERSION;
 var V = '?v=' + ASSET_VERSION;
 
@@ -38,7 +39,7 @@ var APP_SHELL = [
     './js/main.js' + V,
     '../assets/css/reset.css',
     '../assets/css/theme.css',
-    '../assets/js/nav.js',
+    '../assets/js/nav.js' + V,
     '../assets/img/favicon.svg',
     './icons/icon-192.png',
     './icons/icon-512.png'
@@ -47,7 +48,7 @@ var APP_SHELL = [
 self.addEventListener('install', function (event) {
     event.waitUntil(
         caches.open(CACHE_VERSION)
-            .then(function (cache) { return cache.addAll(APP_SHELL); })
+            .then(function (cache) { return cache.addAll(APP_SHELL.map(function (url) { return new Request(url, { cache: 'reload' }); })); })
             .then(function () { return self.skipWaiting(); })
     );
 });
@@ -84,9 +85,13 @@ self.addEventListener('fetch', function (event) {
     // Alles andere (CSS/JS/Icons): zuerst aus dem Cache liefern, damit es
     // offline sofort ohne Netzwerk-Wartezeit lädt. Im Hintergrund trotzdem
     // neu laden und den Cache aktualisieren, für den nächsten Aufruf.
+    // Nur im eigenen Cache suchen: caches.match() ohne cacheName durchsucht
+    // auch die der anderen Apps (gleiche Domain) und lieferte sonst deren
+    // womöglich veraltete nav.js. "no-cache" fragt beim Auffrischen wirklich
+    // beim Server nach statt im HTTP-Cache des Browsers.
     event.respondWith(
-        caches.match(event.request).then(function (cached) {
-            var networkFetch = fetch(event.request).then(function (response) {
+        caches.match(event.request, { cacheName: CACHE_VERSION }).then(function (cached) {
+            var networkFetch = fetch(event.request, { cache: 'no-cache' }).then(function (response) {
                 if (response && response.ok) {
                     var copy = response.clone();
                     caches.open(CACHE_VERSION).then(function (cache) { cache.put(event.request, copy); });

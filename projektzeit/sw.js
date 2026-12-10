@@ -19,7 +19,7 @@
  *    war. Die Benachrichtigung selbst passt der Service Worker gleich an
  *    (aus notification.data), damit man sieht, dass der Knopf gewirkt hat.
  * ========================================================================== */
-var ASSET_VERSION = '8';
+var ASSET_VERSION = '9';
 var CACHE_VERSION = 'projektzeit-v' + ASSET_VERSION;
 var V = '?v=' + ASSET_VERSION;
 var NOTIFY_TAG = 'projektzeit-uhr';
@@ -33,7 +33,7 @@ var APP_SHELL = [
     './js/app.js' + V,
     '../assets/css/reset.css',
     '../assets/css/theme.css',
-    '../assets/js/nav.js',
+    '../assets/js/nav.js' + V,
     '../assets/img/favicon.svg',
     './icons/icon-180.png',
     './icons/icon-192.png',
@@ -43,7 +43,7 @@ var APP_SHELL = [
 self.addEventListener('install', function (event) {
     event.waitUntil(
         caches.open(CACHE_VERSION)
-            .then(function (cache) { return cache.addAll(APP_SHELL); })
+            .then(function (cache) { return cache.addAll(APP_SHELL.map(function (url) { return new Request(url, { cache: 'reload' }); })); })
             .then(function () { return self.skipWaiting(); })
     );
 });
@@ -76,9 +76,13 @@ self.addEventListener('fetch', function (event) {
         return;
     }
 
+    // Nur im eigenen Cache suchen: caches.match() ohne cacheName durchsucht
+    // auch die der anderen Apps (gleiche Domain) und lieferte sonst deren
+    // womöglich veraltete nav.js. "no-cache" fragt beim Auffrischen wirklich
+    // beim Server nach statt im HTTP-Cache des Browsers.
     event.respondWith(
-        caches.match(event.request).then(function (cached) {
-            var networkFetch = fetch(event.request).then(function (response) {
+        caches.match(event.request, { cacheName: CACHE_VERSION }).then(function (cached) {
+            var networkFetch = fetch(event.request, { cache: 'no-cache' }).then(function (response) {
                 if (response && response.ok) {
                     var copy = response.clone();
                     caches.open(CACHE_VERSION).then(function (cache) { cache.put(event.request, copy); });
