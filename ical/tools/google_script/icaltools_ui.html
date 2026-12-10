@@ -138,6 +138,32 @@
       white-space: nowrap;
     }
 
+    .calendar-options {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      padding: 0 8px 8px 31px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .calendar-options[hidden] {
+      display: none;
+    }
+    .calendar-options select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 6px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .calendar-options select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
     .date-row {
       display: flex;
       gap: 16px;
@@ -266,7 +292,7 @@
 
   <section class="card">
     <h2><span class="step-num">1</span> Kalender auswählen</h2>
-    <p class="hint">Standardmäßig ist kein Kalender ausgewählt.</p>
+    <p class="hint">Standardmäßig ist kein Kalender ausgewählt. Je ausgewähltem Kalender lässt sich festlegen, ob ganztägige Termine wie im Termin angegeben (frei oder belegt), immer als frei oder immer als belegt gelten. Freie Termine werden nicht ausgegeben.</p>
     <div id="calendarList" class="calendar-list">
       <p class="muted">Kalender werden geladen …</p>
     </div>
@@ -301,7 +327,7 @@
     <p class="hint" style="margin-top: 10px;">Mit der heruntergeladenen .ics-Datei (z. B. zusammen mit denen anderer Personen) können auf <a href="https://klmpfh.github.io/ical/" target="_blank" rel="noopener">klmpfh.github.io/ical</a> freie Termine gesucht werden.</p>
   </section>
 
-  <p class="note">Hinweis: Titel, Beschreibung, Ort, Organisator:in, Teilnehmer:innen, Kategorien/Tags, Link/URL und Erinnerungen (Alarme) werden nie ausgelesen und daher immer weggelassen – übrig bleiben ausschließlich Start- und Endzeit. Zeitzonen werden in der Zeitzone des Skript-Projekts interpretiert.</p>
+  <p class="note">Hinweis: Titel, Beschreibung, Ort, Organisator:in, Teilnehmer:innen, Kategorien/Tags, Link/URL und Erinnerungen (Alarme) werden nie ausgelesen und daher immer weggelassen – übrig bleiben ausschließlich Start- und Endzeit. Bei ganztägigen Terminen wird zusätzlich gelesen, ob sie als frei oder belegt angegeben sind; das entscheidet nur, ob sie ausgegeben werden. Zeitzonen werden in der Zeitzone des Skript-Projekts interpretiert.</p>
 
 </div>
 
@@ -337,12 +363,27 @@
       return;
     }
     container.innerHTML = calendars.map(function (cal) {
-      return '<label class="calendar-item">' +
+      return '<div class="calendar-entry">' +
+        '<label class="calendar-item">' +
         '<input type="checkbox" class="calendarCheckbox" value="' + escapeHtml(cal.id) + '">' +
         '<span>' + escapeHtml(cal.name) + '</span>' +
-        '</label>';
+        '</label>' +
+        '<label class="calendar-options" hidden>Ganztägige Termine:' +
+        '<select class="allDayMode">' +
+        '<option value="stored" selected>wie angegeben</option>' +
+        '<option value="free">frei</option>' +
+        '<option value="busy">belegt</option>' +
+        '</select>' +
+        '</label>' +
+        '</div>';
     }).join('');
   }
+
+  // Optionen eines Kalenders nur zeigen, solange er ausgewählt ist
+  document.getElementById('calendarList').addEventListener('change', function (e) {
+    if (!e.target.classList.contains('calendarCheckbox')) return;
+    e.target.closest('.calendar-entry').querySelector('.calendar-options').hidden = !e.target.checked;
+  });
 
   google.script.run.withSuccessHandler(renderCalendarList).withFailureHandler(function (err) {
     document.getElementById('calendarList').innerHTML = '<p class="muted">Fehler beim Laden der Kalender: ' + escapeHtml(err.message) + '</p>';
@@ -351,8 +392,13 @@
   document.getElementById('processBtn').addEventListener('click', function () {
     clearError();
     var checkboxes = document.querySelectorAll('.calendarCheckbox:checked');
-    var calendarIds = Array.prototype.map.call(checkboxes, function (cb) { return cb.value; });
-    if (!calendarIds.length) return showError('Bitte mindestens einen Kalender auswählen.');
+    var calendars = Array.prototype.map.call(checkboxes, function (cb) {
+      return {
+        id: cb.value,
+        allDayMode: cb.closest('.calendar-entry').querySelector('.allDayMode').value,
+      };
+    });
+    if (!calendars.length) return showError('Bitte mindestens einen Kalender auswählen.');
 
     var fromStr = document.getElementById('vonInput').value;
     var toStr = document.getElementById('bisInput').value;
@@ -360,7 +406,7 @@
     if (fromStr > toStr) return showError('Das Startdatum muss vor dem Enddatum liegen (oder mit ihm übereinstimmen).');
 
     var input = {
-      calendarIds: calendarIds,
+      calendars: calendars,
       fromStr: fromStr,
       toStr: toStr,
     };

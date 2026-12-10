@@ -3,7 +3,8 @@
  * Liest die Google-Kalender der ausführenden Person und liefert die Termine
  * im gewählten Zeitraum als .ics- oder CSV-Text – ausschließlich Start- und
  * Endzeit, alle sonstigen Felder (Titel, Ort, Teilnehmer:innen usw.) werden
- * nie ausgelesen. Wiederkehrende Termine werden von der Calendar-API bereits
+ * nie ausgelesen (einzige Ausnahme: die Angabe frei/belegt bei ganztägigen
+ * Terminen, sie entscheidet nur, ob der Termin ausgegeben wird). Wiederkehrende Termine werden von der Calendar-API bereits
  * als einzelne Vorkommen im angefragten Zeitraum zurückgegeben, eine eigene
  * RRULE-Auflösung ist daher (anders als in der Browser-Variante) nicht nötig.
  * Sich überlappende oder direkt aneinanderstoßende Termine (auch über mehrere
@@ -22,7 +23,7 @@ function listCalendars() {
 }
 
 function processCalendars(input) {
-  if (!input || !input.calendarIds || !input.calendarIds.length) {
+  if (!input || !input.calendars || !input.calendars.length) {
     throw new Error('Bitte mindestens einen Kalender auswählen.');
   }
   if (!input.fromStr || !input.toStr) {
@@ -36,11 +37,11 @@ function processCalendars(input) {
   }
 
   var blocks = [];
-  input.calendarIds.forEach(function (calId) {
-    var cal = CalendarApp.getCalendarById(calId);
+  input.calendars.forEach(function (selected) {
+    var cal = CalendarApp.getCalendarById(selected.id);
     if (!cal) return;
     cal.getEvents(rangeStart, rangeEndExclusive).forEach(function (ev) {
-      blocks.push(readEventInterval(ev));
+      if (isEventBusy(ev, selected.allDayMode)) blocks.push(readEventInterval(ev));
     });
   });
 
@@ -57,7 +58,18 @@ function processCalendars(input) {
 // ── AUSGABE-EVENT ─────────────────────────────────────────────────────────
 
 /**
- * Liest nur Start/Ende eines Kalender-Events aus – alle sonstigen Felder werden nie berücksichtigt.
+ * Bestimmt, ob ein Termin als "belegt" gilt und damit ausgegeben wird. Für ganztägige Termine
+ * entscheidet die je Kalender gewählte Option: 'free' = immer frei, 'busy' = immer belegt,
+ * 'stored' = wie im Termin angegeben. Termine mit Uhrzeit gelten immer als belegt.
+ */
+function isEventBusy(ev, allDayMode) {
+  if (!ev.isAllDayEvent() || allDayMode === 'busy') return true;
+  if (allDayMode === 'free') return false;
+  return ev.getTransparency() !== CalendarApp.EventTransparency.TRANSPARENT;
+}
+
+/**
+ * Liest nur Start/Ende eines Kalender-Events aus – alle sonstigen Felder werden hier nicht berücksichtigt.
  * Bei ganztägigen Terminen liefert die Calendar-API als Ende bereits Mitternacht des Folgetags nach
  * dem letzten Tag; dadurch bleibt die Ganztägig-Eigenschaft implizit in Start-/Endzeit erhalten, ohne
  * dass sie als eigenes Feld ausgegeben werden muss (weniger personenbezogene Daten im Export).
