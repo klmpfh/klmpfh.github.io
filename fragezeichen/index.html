@@ -832,6 +832,25 @@ Spuk von Welbeck Abbey", "… und die geheimen Steine", "Die drei
         for (let i = 0; i < STACK_SIZE; i++) addCardAtBack(false);
         layoutCards();
     </script>
+
+    <script>
+        // Bis Juli 2026 war die Seite installierbar und hatte einen Service Worker.
+        // Auf Geräten, die ihn noch haben, muss die Seite ihn samt seinem Cache selbst
+        // entfernen: Dass sw.js auf dem Server fehlt, reicht dafür nicht.
+        (async () => {
+            if ('serviceWorker' in navigator) {
+                const scope = new URL('./', location.href).href;
+                for (const reg of await navigator.serviceWorker.getRegistrations()) {
+                    if (reg.scope === scope) await reg.unregister();
+                }
+            }
+            if (window.caches) {
+                for (const name of await caches.keys()) {
+                    if (name.startsWith('fragezeichen-')) await caches.delete(name);
+                }
+            }
+        })().catch(() => { /* z. B. file:// oder privater Modus – dort gibt es nichts aufzuräumen */ });
+    </script>
 </body>
 
 </html>
