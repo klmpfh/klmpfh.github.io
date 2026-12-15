@@ -54,7 +54,7 @@ relativ, über die eigene `src`-Angabe.
 - `/ical/` – iCal Terminsuche, findet freie Termin-Slots anhand mehrerer iCal-Dateien. Ein gesetztes Suchende ist eine harte
   Grenze: Treffer, die danach enden, fallen weg. Trefferliste und Kalender-Heatmap stehen nebeneinander (schmal untereinander);
   die Heatmap behält beim An-/Abwählen ihren Zeitraum und lässt geänderte Tage kurz aufblinken. Beim iCal-Export lassen sich
-  die Treffer als ganztägige Termine speichern (überlappende werden zusammengelegt), etwa als grobe Blocker.
+  die Treffer als ganztägige Termine speichern (jeder Treffer bleibt ein eigener Termin), etwa als grobe Blocker.
 - `/ical/tools/` – entfernt/anonymisiert persönliche Daten aus iCal-Dateien und
   exportiert sie im gewünschten Zeitraum als .ics oder als maschinenlesbares CSV.
 - `/fileshare/` – Gemeinsamer Datei-Pool für beliebig viele Browser per WebRTC (Peer-to-Peer), ohne Upload auf
