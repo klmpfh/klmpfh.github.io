@@ -41,7 +41,7 @@
 
         .container {
             width: 100%;
-            max-width: 800px;
+            max-width: 960px;
             background: var(--container-bg);
             border-radius: 12px;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
@@ -538,16 +538,56 @@
             margin-top: 10px;
         }
 
-        /* ── Heatmap ── */
+        /* ── Treffer und Heatmap nebeneinander ── */
+        .results-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 330px;
+            gap: 22px;
+            align-items: start;
+        }
+
+        /* Die Heatmap bleibt beim Scrollen durch lange Trefferlisten sichtbar,
+           damit man beim An-/Abhaken direkt sieht, was sich ändert. */
         .heatmap-section {
-            margin-top: 22px;
-            padding-top: 18px;
-            border-top: 1px solid var(--border-color);
+            position: sticky;
+            top: calc(var(--theme-nav-height) + 16px);
+            max-height: calc(100vh - var(--theme-nav-height) - 32px);
+            overflow-y: auto;
+            padding-left: 22px;
+            border-left: 1px solid var(--border-color);
+        }
+
+        @media (max-width: 760px) {
+            .results-layout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .heatmap-section {
+                position: static;
+                max-height: none;
+                padding-left: 0;
+                border-left: none;
+                padding-top: 18px;
+                border-top: 1px solid var(--border-color);
+            }
         }
 
         .heatmap-container {
             margin-top: 12px;
             overflow-x: auto;
+        }
+
+        /* Kurzes Aufleuchten der Tage, die sich durch das letzte An-/Abhaken geändert haben */
+        .heatmap-cell-changed {
+            animation: heatmap-changed 0.9s ease-out;
+        }
+
+        @keyframes heatmap-changed {
+            0%   { box-shadow: 0 0 0 3px var(--primary); transform: scale(1.18); }
+            100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .heatmap-cell-changed { animation: none; outline: 2px solid var(--primary); }
         }
 
         .heatmap-table {
@@ -671,7 +711,7 @@
                 <input type="number" id="maxSuggestionsInput" min="0" max="500" value="5">
             </div>
         </div>
-        <p class="dropzone-hint">Sucht ab „Startdatum“/„Startzeit ab“ einen komplett freien Block der angegebenen Dauer (Tage + Std:Min) – auch tagesübergreifend. Die Suche stoppt, sobald die Anzahl der Vorschläge oder das Enddatum erreicht ist – mindestens eines von beiden muss angegeben sein.</p>
+        <p class="dropzone-hint">Sucht ab „Startdatum“/„Startzeit ab“ einen komplett freien Block der angegebenen Dauer (Tage + Std:Min) – auch tagesübergreifend. Die Suche stoppt, sobald die Anzahl der Vorschläge oder das Enddatum erreicht ist – mindestens eines von beiden muss angegeben sein. Mit Enddatum endet jeder Treffer spätestens an diesem Tag um 24:00 Uhr.</p>
 
         <div class="weekday-group">
             <label>Wochentage</label>
@@ -697,11 +737,12 @@
             <button id="copyResultsBtn" class="btn-copy" type="button">In Zwischenablage kopieren</button>
         </div>
         <div id="resultsSummary" class="results-summary"></div>
+        <div class="results-layout">
         <ul id="resultsList" class="results-list"></ul>
 
         <div id="heatmapSection" class="heatmap-section" style="display:none">
             <h2>Heatmap</h2>
-            <p class="dropzone-hint">Zeigt den Zeitraum, in dem die ausgewählten Treffer liegen – je dunkler, desto mehr Treffer an diesem Tag. Der heutige Tag ist umrandet, sofern er im angezeigten Zeitraum liegt.</p>
+            <p class="dropzone-hint">Je dunkler, desto mehr angehakte Treffer an diesem Tag. Was sich beim An-/Abhaken ändert, leuchtet kurz auf. Heute ist umrandet.</p>
             <div id="heatmapContainer" class="heatmap-container"></div>
             <div class="heatmap-legend">
                 <span>Weniger</span>
@@ -712,6 +753,7 @@
                 <span class="heatmap-cell heatmap-level-4"></span>
                 <span>Mehr</span>
             </div>
+        </div>
         </div>
     </section>
 
@@ -728,12 +770,16 @@
             <input type="checkbox" id="exportSeriesInput" checked>
             <span>Als Serientermin speichern – nicht ausgewählte Tage werden als Ausnahmen hinterlegt, so lassen sich später alle Termine auf einmal löschen. <span id="exportSeriesHint"></span></span>
         </label>
+        <label class="export-series">
+            <input type="checkbox" id="exportAllDayInput">
+            <span>Als ganztägige Termine speichern – die Uhrzeiten fallen weg, jeder Termin blockt die ganzen Tage, die er berührt (z.&nbsp;B. als grober Blocker). Überlappende Termine werden dabei zusammengelegt.</span>
+        </label>
         <p id="exportSummary" class="search-summary" style="margin-top:10px"></p>
         <button id="exportIcsBtn" class="btn-primary" type="button">Ausgewählte als iCal herunterladen</button>
     </section>
 
     <p class="footer-note">Hinweis: Zeitzonen in den iCal-Dateien werden vereinfacht als lokale Zeit interpretiert. Sehr komplexe Wiederholungsregeln (z.&nbsp;B. BYSETPOS) werden nicht vollständig unterstützt.</p>
-    <p class="footer-note">Version 1.9</p>
+    <p class="footer-note">Version 1.10</p>
 </div>
 
 <script>
@@ -743,6 +789,7 @@
     let lastResultsMeta = null;   // Suchparameter der letzten Suche (für den Kopieren-Button)
     let lastSuggestions = [];     // zuletzt gefundene Vorschläge (für den iCal-Export)
     let lastSearchStartDate = null; // Startdatum der letzten Suche (Beginn der Heatmap)
+    let lastHeatmapCounts = null;   // Treffer je Tag beim letzten Zeichnen (zum Aufleuchten geänderter Tage)
     const MAX_SEARCH_DAYS = 365; // Sicherheitsnetz für die offene Suche (kein Wochen-Limit mehr)
 
     const dom = {
@@ -771,6 +818,7 @@
         exportNameInput:     document.getElementById('exportNameInput'),
         exportSeriesInput:   document.getElementById('exportSeriesInput'),
         exportSeriesHint:    document.getElementById('exportSeriesHint'),
+        exportAllDayInput:   document.getElementById('exportAllDayInput'),
         exportSummary:       document.getElementById('exportSummary'),
         exportIcsBtn:        document.getElementById('exportIcsBtn'),
     };
@@ -779,6 +827,7 @@
     dom.copyResultsBtn.addEventListener('click', copyResultsToClipboard);
     dom.resultsList.addEventListener('change', updateSelectionViews);
     dom.exportIcsBtn.addEventListener('click', downloadSelectedAsIcs);
+    dom.exportAllDayInput.addEventListener('change', updateExportState);
 
     // ── LIVE-ZUSAMMENFASSUNG DER SUCHKRITERIEN ───────────────────────────
     [dom.startTimeInput, dom.durationDaysInput, dom.durationInput, dom.startDateInput, dom.endDateInput, dom.maxSuggestionsInput]
@@ -1290,6 +1339,8 @@
         // MAX_SEARCH_DAYS ist zusätzlich ein technisches Sicherheitsnetz gegen Endlos-Suche bei voll belegten Kalendern.
         const safetyLastDay = addDays(searchStartDay, MAX_SEARCH_DAYS - 1);
         const lastDay = chosenEndDate && chosenEndDate.getTime() < safetyLastDay.getTime() ? chosenEndDate : safetyLastDay;
+        // Mit Enddatum darf kein Treffer über dessen Tagesende (24:00 Uhr) hinausreichen
+        const endLimit = chosenEndDate ? addDays(chosenEndDate, 1) : null;
         // Fensterende kann über das letzte Suchdatum hinausreichen (mehrtägige Dauer) – Puffer einrechnen
         const rangeEnd = addMinutes(addDays(lastDay, 1), durationMin);
 
@@ -1313,8 +1364,9 @@
                 const intendedStart = addMinutes(dayCursor, startMin);
                 const windowEnd = addMinutes(intendedStart, durationMin);
                 const windowStart = intendedStart < now ? now : intendedStart;
+                const endsInRange = !endLimit || windowEnd.getTime() <= endLimit.getTime();
 
-                if (windowStart < windowEnd) {
+                if (windowStart < windowEnd && endsInRange) {
                     const dayBusy = mergeIntervals(
                         busyIntervals
                             .filter(b => b.end > windowStart && b.start < windowEnd)
@@ -1380,6 +1432,7 @@
 
         lastSuggestions = suggestions;
         lastSearchStartDate = meta.searchStartDate;
+        lastHeatmapCounts = null; // neue Suche: nichts aufleuchten lassen
 
         if (suggestions.length === 0) {
             dom.resultsSummary.textContent = 'Keine passenden freien Termine im gewählten Zeitraum gefunden.';
@@ -1428,12 +1481,54 @@
             .sort((a, b) => a.start - b.start);
     }
 
+    /** Ganze Kalendertage zwischen zwei Mitternachten (gerundet, damit Sommer-/Winterzeit nicht stört) */
+    function daysBetween(a, b) {
+        return Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
+    }
+
+    /**
+     * Ganztägige Blöcke für den Export: Jeder Treffer blockt alle Kalendertage,
+     * die er berührt (Ende exklusiv um Mitternacht). Überlappende Blöcke – etwa
+     * bei mehrtägigen Treffern, die sich Tage teilen – werden zusammengelegt;
+     * direkt aneinander grenzende bleiben getrennt, damit Einzeltage als Serie
+     * möglich bleiben.
+     */
+    function toAllDayBlocks(selected) {
+        const blocks = selected
+            .map(s => ({ start: startOfDay(s.start), end: addDays(startOfDay(new Date(s.end.getTime() - 1)), 1) }))
+            .sort((a, b) => a.start - b.start);
+        const merged = [];
+        blocks.forEach(b => {
+            const last = merged[merged.length - 1];
+            if (last && b.start < last.end) {
+                if (b.end > last.end) last.end = b.end;
+            } else {
+                merged.push({ start: b.start, end: b.end });
+            }
+        });
+        return merged;
+    }
+
+    /** Was exportiert wird: die angehakten Treffer, bei „ganztägig“ als Tagesblöcke */
+    function getExportItems() {
+        const selected = getSelectedSuggestions();
+        const allDay = dom.exportAllDayInput.checked;
+        return { selected, allDay, items: allDay ? toAllDayBlocks(selected) : selected };
+    }
+
     /** Prüft, ob sich die Termine als Serie abbilden lassen; gibt sonst den Grund zurück */
-    function getSeriesBlocker(selected) {
-        if (selected.length < 2) return 'Erst ab zwei ausgewählten Terminen möglich.';
-        const first = selected[0];
+    function getSeriesBlocker(items, allDay) {
+        if (items.length < 2) return 'Erst ab zwei Terminen möglich.';
+        const first = items[0];
+        if (allDay) {
+            const span = daysBetween(first.start, first.end);
+            if (!items.every(s => daysBetween(s.start, s.end) === span)) {
+                return 'Nicht möglich, da die ganztägigen Termine unterschiedlich viele Tage umfassen – es werden Einzeltermine erzeugt.';
+            }
+            return null;
+        }
         const durMs = first.end - first.start;
-        const sameShape = selected.every(s => s.end - s.start === durMs
+        const sameShape = items.every(s => s.end - s.start === durMs
             && s.start.getHours() === first.start.getHours()
             && s.start.getMinutes() === first.start.getMinutes());
         if (!sameShape) return 'Nicht möglich, da die ausgewählten Termine unterschiedliche Uhrzeiten oder Dauern haben – es werden Einzeltermine erzeugt.';
@@ -1441,13 +1536,17 @@
     }
 
     function updateExportState() {
-        const selected = getSelectedSuggestions();
-        const blocker = getSeriesBlocker(selected);
+        const { selected, allDay, items } = getExportItems();
+        const blocker = getSeriesBlocker(items, allDay);
         dom.exportSeriesInput.disabled = !!blocker;
         dom.exportSeriesHint.textContent = blocker ? `(${blocker})` : '';
         dom.exportIcsBtn.disabled = selected.length === 0;
         dom.copyResultsBtn.disabled = selected.length === 0;
-        dom.exportSummary.textContent = `${selected.length} von ${lastSuggestions.length} Vorschlägen ausgewählt.`;
+        let summary = `${selected.length} von ${lastSuggestions.length} Vorschlägen ausgewählt`;
+        if (allDay && selected.length) {
+            summary += ` – als ${items.length} ganztägige${items.length === 1 ? 'r' : ''} Termin${items.length === 1 ? '' : 'e'}`;
+        }
+        dom.exportSummary.textContent = summary + '.';
     }
 
     /** Date → "YYYYMMDDTHHMMSS" (floating, lokale Zeit) */
@@ -1491,13 +1590,23 @@
         return `${rand}@ical-terminsuche`;
     }
 
-    function buildVevent(lines, summary, start, end, extra = []) {
+    /** Date → "YYYYMMDD" (DATE-Wert für ganztägige Termine) */
+    function formatIcsDate(d) {
+        return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    /** DTSTART/DTEND/EXDATE-Zeile: ganztägig als DATE (VALUE=DATE), sonst als floating DATE-TIME */
+    function icsDateProp(name, d, allDay) {
+        return allDay ? `${name};VALUE=DATE:${formatIcsDate(d)}` : `${name}:${formatIcsLocal(d)}`;
+    }
+
+    function buildVevent(lines, summary, start, end, allDay, extra = []) {
         lines.push(
             'BEGIN:VEVENT',
             `UID:${createUid()}`,
             `DTSTAMP:${formatIcsUtc(new Date())}`,
-            `DTSTART:${formatIcsLocal(start)}`,
-            `DTEND:${formatIcsLocal(end)}`,
+            icsDateProp('DTSTART', start, allDay),
+            icsDateProp('DTEND', end, allDay),
             ...extra,
             `SUMMARY:${escapeIcsText(summary)}`,
             'TRANSP:OPAQUE',
@@ -1506,26 +1615,27 @@
     }
 
     /** Baut eine Serie: wöchentlich an allen Wochentagen der Auswahl bis zum letzten Termin, nicht ausgewählte Tage als EXDATE */
-    function buildSeriesVevent(lines, summary, selected) {
-        const first = selected[0];
-        const last = selected[selected.length - 1];
-        const durMs = first.end - first.start;
-        const weekdays = [...new Set(selected.map(s => s.start.getDay()))];
-        const selectedKeys = new Set(selected.map(s => toDateInputValue(s.start)));
+    function buildSeriesVevent(lines, summary, items, allDay) {
+        const first = items[0];
+        const last = items[items.length - 1];
+        const weekdays = [...new Set(items.map(s => s.start.getDay()))];
+        const selectedKeys = new Set(items.map(s => toDateInputValue(s.start)));
+        // UNTIL muss denselben Werttyp haben wie DTSTART (RFC 5545)
+        const fmt = allDay ? formatIcsDate : formatIcsLocal;
 
         const exdates = [];
         for (let d = startOfDay(first.start); d.getTime() <= startOfDay(last.start).getTime(); d = addDays(d, 1)) {
             if (weekdays.includes(d.getDay()) && !selectedKeys.has(toDateInputValue(d))) {
-                exdates.push(formatIcsLocal(setTimeOfDay(d, first.start)));
+                exdates.push(fmt(setTimeOfDay(d, first.start)));
             }
         }
 
-        const extra = [`RRULE:FREQ=WEEKLY;UNTIL=${formatIcsLocal(last.start)};BYDAY=${weekdays.map(n => NUM_TO_DAY_CODE[n]).join(',')}`];
-        if (exdates.length) extra.push(`EXDATE:${exdates.join(',')}`);
-        buildVevent(lines, summary, first.start, new Date(first.start.getTime() + durMs), extra);
+        const extra = [`RRULE:FREQ=WEEKLY;UNTIL=${fmt(last.start)};BYDAY=${weekdays.map(n => NUM_TO_DAY_CODE[n]).join(',')}`];
+        if (exdates.length) extra.push(`EXDATE${allDay ? ';VALUE=DATE' : ''}:${exdates.join(',')}`);
+        buildVevent(lines, summary, first.start, first.end, allDay, extra);
     }
 
-    function buildIcs(selected, summary, asSeries) {
+    function buildIcs(items, summary, asSeries, allDay) {
         const lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -1533,19 +1643,19 @@
             'CALSCALE:GREGORIAN',
             'METHOD:PUBLISH',
         ];
-        if (asSeries) buildSeriesVevent(lines, summary, selected);
-        else selected.forEach(s => buildVevent(lines, summary, s.start, s.end));
+        if (asSeries) buildSeriesVevent(lines, summary, items, allDay);
+        else items.forEach(s => buildVevent(lines, summary, s.start, s.end, allDay));
         lines.push('END:VCALENDAR');
         return lines.map(foldIcsLine).join('\r\n') + '\r\n';
     }
 
     function downloadSelectedAsIcs() {
-        const selected = getSelectedSuggestions();
-        if (!selected.length) return;
+        const { allDay, items } = getExportItems();
+        if (!items.length) return;
         const summary = dom.exportNameInput.value.trim() || 'Reserviert';
         const asSeries = !dom.exportSeriesInput.disabled && dom.exportSeriesInput.checked;
 
-        const blob = new Blob([buildIcs(selected, summary, asSeries)], { type: 'text/calendar;charset=utf-8' });
+        const blob = new Blob([buildIcs(items, summary, asSeries, allDay)], { type: 'text/calendar;charset=utf-8' });
         const fileBase = summary.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_').slice(0, 60) || 'reservierung';
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -1604,8 +1714,9 @@
 
     const heatmapWeekdayLabels = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-    /** Rendert die durchgehende Wochentabelle: Spalten = Wochentage, links steht der Monatsname, sobald ein neuer Monat beginnt */
-    function renderHeatmapTable(counts, minDay, maxDay, maxCount) {
+    /** Rendert die durchgehende Wochentabelle: Spalten = Wochentage, links steht der Monatsname, sobald ein neuer Monat beginnt.
+     *  prevCounts (optional): Stand vor dem letzten An-/Abhaken – geänderte Tage leuchten kurz auf. */
+    function renderHeatmapTable(counts, minDay, maxDay, maxCount, prevCounts) {
         const todayKey = toDateInputValue(startOfDay(new Date()));
         const lastWeekStart = startOfWeekMonday(maxDay);
 
@@ -1616,7 +1727,8 @@
         let weekCursor = startOfWeekMonday(minDay);
         while (weekCursor.getTime() <= lastWeekStart.getTime()) {
             const days = Array.from({ length: 7 }, (_, i) => addDays(weekCursor, i));
-            const newMonthDay = days.find(d => d.getDate() === 1);
+            // Erste Zeile: Monat des Starttags, danach jeweils, sobald ein neuer Monat beginnt
+            const newMonthDay = days.find(d => d.getDate() === 1) || (rowsHtml === '' ? minDay : null);
             const label = newMonthDay ? `${monthNames[newMonthDay.getMonth()]} ${newMonthDay.getFullYear()}` : '';
 
             const cellsHtml = days.map(d => {
@@ -1627,6 +1739,7 @@
                 const classes = ['heatmap-cell'];
                 if (level) classes.push('heatmap-level-' + level);
                 if (isToday) classes.push('heatmap-cell-today');
+                if (prevCounts && (prevCounts.get(key) || 0) !== count) classes.push('heatmap-cell-changed');
                 const titleSuffix = isToday ? ' (heute)' : '';
                 return `<div class="${classes.join(' ')}" title="${formatDate(d)}: ${count} Treffer${titleSuffix}">${d.getDate()}</div>`;
             }).join('');
@@ -1638,19 +1751,28 @@
         return `<div class="heatmap-table">${headerHtml}${rowsHtml}</div>`;
     }
 
-    /** Zeigt eine durchgehende Wochentabelle als Heatmap, beginnend immer am Suchstartdatum (nicht erst am ersten Treffer) */
+    /**
+     * Zeigt eine durchgehende Wochentabelle als Heatmap, beginnend immer am
+     * Suchstartdatum (nicht erst am ersten Treffer). Zeitraum und Farbskala
+     * richten sich nach ALLEN Treffern der Suche, gezählt werden nur die
+     * angehakten – so bleibt die Tabelle beim An-/Abhaken stehen und nur die
+     * betroffenen Tage ändern ihre Farbe.
+     */
     function renderHeatmap(suggestions, searchStartDate) {
-        if (!suggestions.length) {
+        if (!lastSuggestions.length) {
             dom.heatmapSection.style.display = 'none';
             dom.heatmapContainer.innerHTML = '';
+            lastHeatmapCounts = null;
             return;
         }
-        const { counts, maxDay } = buildHeatmapData(suggestions);
+        const all = buildHeatmapData(lastSuggestions);
+        const { counts } = buildHeatmapData(suggestions);
         const minDay = startOfDay(searchStartDate);
-        const maxCount = Math.max(...counts.values());
+        const maxCount = Math.max(1, ...all.counts.values());
 
-        dom.heatmapContainer.innerHTML = renderHeatmapTable(counts, minDay, maxDay, maxCount);
+        dom.heatmapContainer.innerHTML = renderHeatmapTable(counts, minDay, all.maxDay, maxCount, lastHeatmapCounts);
         dom.heatmapSection.style.display = '';
+        lastHeatmapCounts = counts;
     }
 
     function copyResultsToClipboard() {
@@ -1771,7 +1893,7 @@
         const chosenEndDate = parseDateInputValue(dom.endDateInput.value);
         const stopLabel = [
             hasMaxSuggestions ? `${maxSuggestions} Vorschläge` : null,
-            chosenEndDate ? `Enddatum ${formatDate(chosenEndDate)}` : null,
+            chosenEndDate ? `Enddatum ${formatDate(chosenEndDate)} (Treffer enden spätestens dort um 24:00 Uhr)` : null,
         ].filter(Boolean).join(' oder ') || 'kein Stopp-Kriterium angegeben';
 
         dom.searchSummary.textContent = `Sucht ab ${startDateLabel}, ${startTime} Uhr einen komplett freien Block von ${formatDurationWithDays(durationMin)}, `
