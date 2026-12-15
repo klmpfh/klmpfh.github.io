@@ -88,6 +88,7 @@
         return {
             id: uid(), kind: kind === 'rent' ? 'rent' : 'buy', name: 'Neue Wohnung', address: '', geo: null, link: '', notes: '',   // geo: Koordinaten zur Adresse, siehe geo.js
             status: '', diary: [],   // siehe diary.js
+            look: null,   // Bild der Wohnung: Farbe, Muster, Gebäude …, siehe look.js
             area: null, year: null, price: null, inventory: null,
             energyUse: null,     // kWh/(m²·a) laut Energieausweis
             distances: {},       // { placeId: Luftlinie in km } zu den wichtigen Orten der Personen
@@ -162,6 +163,7 @@
             if (!x[1].some(function (o) { return o[0] === out[x[0]]; })) out[x[0]] = '';
         });
         out.geo = GEO.current(out.geo, out.address);
+        out.look = LOOK.normalize(out.look);
         out.status = DIARY.known(out.status);
         out.diary = DIARY.normalize(out.diary, uid, stamp());
         out.steps = Array.isArray(out.steps) ? out.steps.filter(isObj).map(function (s) {
@@ -1009,6 +1011,7 @@
             else if (k === 'steps') f.steps = offer.steps.map(function (s) { return Object.assign(newStep(), s); });
             else if (k === 'wishes') return;   // siehe takeOffer
             else if (k === 'distances') Object.assign(f.distances, offer.distances);
+            else if (k === 'look') f.look = LOOK.normalize(Object.assign({}, f.look, offer.look));   // Farbe und Muster bleiben
             else f[k] = offer[k];
         });
         if (f.state !== stateBefore) f.transferTaxPct = WK.transferTaxFor(f.state);
@@ -1031,7 +1034,7 @@
         }
         OFFER.FIELDS.forEach(function (field) {
             var k = field.key, now = f[k], next = offer[k];
-            if (next === undefined || k === 'name' || k === 'notes' || k === 'wishes') return;
+            if (next === undefined || k === 'name' || k === 'notes' || k === 'wishes' || k === 'look') return;
             if (k === 'distances') {
                 allPlaces().forEach(function (x) {
                     if (WK.isSet(now[x.id]) && WK.isSet(next[x.id]) && now[x.id] !== next[x.id]) out.push(x.label + ': ' + fmtKm(now[x.id]) + ' → ' + fmtKm(next[x.id]));
@@ -1066,6 +1069,7 @@
     function addOfferFlat(read) {
         var f = linkRooms(newFlat(state.profile, read.flat.kind), state.people);
         f.name = (f.kind === 'rent' ? 'Mietwohnung ' : 'Wohnung ') + (state.flats.length + 1);
+        f.look = LOOK.pick(state.flats);
         takeOffer(f, read);
         state.flats.push(f);
         saveNow();
@@ -1232,7 +1236,7 @@
             var rent = f.kind === 'rent', cost = rent ? n(f.coldRent) + n(f.serviceCharges) + n(f.heatingCosts) : n(f.price);
             var price = cost > 0 ? eur(cost) + (rent ? ' warm ' + whoText('all') : '') : '';
             return {
-                id: f.id, kind: 'flat', mark: String(i + 1), title: f.name || 'Ohne Namen', out: DIARY.isOut(f), address: (f.address || '').trim(), geo: f.geo,
+                id: f.id, kind: 'flat', mark: String(i + 1), hue: LOOK.resolve(f).hue, title: f.name || 'Ohne Namen', out: DIARY.isOut(f), address: (f.address || '').trim(), geo: f.geo,
                 sub: (rent ? 'Miete' : 'Kauf') + (price ? ' · ' + price : '') + (DIARY.isOut(f) ? ' · ' + DIARY.label(f.status) : ''),
                 href: '#w=' + encodeURIComponent(f.id),
                 popup: function (near) {
@@ -1474,6 +1478,7 @@
         function addFlat(kind) {
             var f = linkRooms(newFlat(state.profile, kind), state.people);
             f.name = (kind === 'rent' ? 'Mietwohnung ' : 'Wohnung ') + (state.flats.length + 1);
+            f.look = LOOK.pick(state.flats);
             state.flats.push(f);
             saveNow();
             location.hash = 'w=' + f.id;
@@ -2165,7 +2170,7 @@
         function card(a) {
             var f = a.flat, w = worst(a), over = overLevel(a);
             return '<a class="card' + (DIARY.isOut(f) ? ' card-out' : '') + '" href="#w=' + encodeURIComponent(f.id) + '">' +
-                '<div class="card-head"><span class="card-name"><span class="kind-tag kind-' + a.kind + '">' + (isRent(a) ? 'Miete' : 'Kauf') + '</span> ' + esc(f.name || 'Ohne Namen') + '</span>' +
+                '<div class="card-head">' + LOOK.svg(f, { size: 46 }) + '<span class="card-name"><span class="kind-tag kind-' + a.kind + '">' + (isRent(a) ? 'Miete' : 'Kauf') + '</span> ' + esc(f.name || 'Ohne Namen') + '</span>' +
                 (DIARY.isOut(f) ? '' : '<span class="badge badge-' + w + '" title="' + TIER_LABEL[w] + '">' + ICON[w] + ' ' + TIER_LABEL[w] + '</span>') + '</div>' +
                 (f.address ? '<div class="card-sub">' + esc(f.address) + '</div>' : '') +
                 cardStatus(f) +
@@ -2194,7 +2199,7 @@
         var table = '';
         if (results.length) {
             table = '<h3 class="group-title">Vergleich</h3>' + (anyShared() ? whoLegend() : '') + terms(box, 'Was bedeuten Kreditrate, Netto-Wohnkosten und echte Kosten?', termsCompare()) + '<div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
-                results.map(function (a) { return '<th><a href="#w=' + encodeURIComponent(a.flat.id) + '">' + esc(a.flat.name || 'Ohne Namen') + '</a></th>'; }).join('') +
+                results.map(function (a) { return '<th><a href="#w=' + encodeURIComponent(a.flat.id) + '">' + LOOK.svg(a.flat, { size: 30, cls: 'look-th' }) + esc(a.flat.name || 'Ohne Namen') + '</a></th>'; }).join('') +
                 '</tr></thead><tbody>' +
                 rows.map(function (row) {
                     var vals = results.map(function (a) { return row.get(a); });
@@ -2242,6 +2247,77 @@
     }
 
     var DIARY_SHORT = 4;   // so viele Einträge stehen ohne Aufklappen da
+
+    /* ---------- Bild der Wohnung (Zeichnung in look.js) ---------- */
+
+    /** Vorschau und Einstellungen fürs Bild; zeichnet auch das kleine Bild in der Kopfleiste (bar). */
+    function lookGroup(f, bar) {
+        var preview = el('div', { class: 'look-preview' });
+        var desc = el('small', { class: 'field-hint' });
+        function draw() {
+            var title = 'Bild der Wohnung: ' + LOOK.describe(f);
+            preview.innerHTML = LOOK.svg(f, { size: 104, title: title });
+            bar.innerHTML = LOOK.svg(f, { size: 38, title: title });
+            desc.textContent = LOOK.describe(f) + '. Gelbe Fenster = Etage der Wohnung.';
+        }
+        function set(changes) {
+            var next = Object.assign({}, f.look);
+            Object.keys(changes).forEach(function (k) {
+                if (changes[k] === null || changes[k] === '' || changes[k] === false) delete next[k]; else next[k] = changes[k];
+            });
+            f.look = LOOK.normalize(next);
+            changed();
+            draw();
+        }
+        var L = LOOK.resolve(f);
+        var hue = el('input', { type: 'range', min: '0', max: '359', step: '1', class: 'look-hue', 'aria-label': 'Farbe' });
+        hue.value = L.hue;
+        hue.addEventListener('input', function () { set({ hue: Number(hue.value) }); });
+        var pattern = selectBox(LOOK.PATTERNS, L.pattern, 'Muster', function (v) { set({ pattern: v }); });
+        var building = selectBox([['', 'aus dem Baujahr']].concat(LOOK.BUILDINGS), (f.look && f.look.building) || '', 'Gebäude', function (v) { set({ building: v }); });
+        function numInput(key, label, placeholder) {
+            var input = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: placeholder, 'aria-label': label });
+            input.value = f.look && f.look[key] != null ? String(f.look[key]) : '';
+            input.addEventListener('input', function () {
+                var v = parseNum(input.value);
+                var change = {};
+                change[key] = v === null ? null : Math.round(v);
+                set(change);
+            });
+            return input;
+        }
+        function check(key, label) {
+            var box = el('input', { type: 'checkbox' });
+            box.checked = !!(f.look && f.look[key]);
+            box.addEventListener('change', function () { var c = {}; c[key] = box.checked; set(c); });
+            return el('label', { class: 'look-check' }, [box, label]);
+        }
+        var shuffle = btn('Neu würfeln', 'btn-ghost', function () {
+            var next = LOOK.pick(state.flats.filter(function (x) { return x !== f; }));
+            hue.value = next.hue;
+            pattern.value = next.pattern;
+            set(next);
+        }, 'Farbe und Muster neu wählen, möglichst anders als bei den anderen Wohnungen');
+        draw();
+        return {
+            draw: draw,
+            el: el('div', { class: 'group look-group' }, [
+                el('h3', { class: 'group-title', text: 'Bild' }),
+                el('div', { class: 'look-editor' }, [
+                    el('div', { class: 'look-side' }, [preview, shuffle]),
+                    el('div', { class: 'grid' }, [
+                        fieldWrap('Farbe', hue),
+                        fieldWrap('Muster', pattern),
+                        fieldWrap('Gebäude', building),
+                        fieldWrap('Etage', numInput('floor', 'Etage', 'z. B. 2 (EG = 0)')),
+                        fieldWrap('Geschosse im Haus', numInput('floors', 'Geschosse', 'mit EG')),
+                        el('div', { class: 'field look-checks' }, [el('span', { class: 'field-label', text: 'Außen' }), check('balcony', 'Balkon / Terrasse'), check('garden', 'Garten')]),
+                        el('div', { class: 'span-2' }, [desc])
+                    ])
+                ])
+            ])
+        };
+    }
 
     function diaryPanel(f) {
         var note = el('span', { role: 'status' });
@@ -2391,8 +2467,10 @@
         showName();
 
         // Bleibt beim Scrollen unter dem Kopfmenü stehen (position: sticky), deshalb direktes Kind von #app.
+        var barLook = el('span', { class: 'detail-look' });
         app.appendChild(el('div', { class: 'detail-bar' }, [
             el('a', { class: 'back', href: '#', text: '← Übersicht' }),
+            barLook,
             nameTitle
         ]));
         app.appendChild(el('div', { class: 'actions detail-actions' }, [
@@ -2404,6 +2482,8 @@
                 copy.steps.forEach(function (s) { s.id = uid(); });
                 copy.diary.forEach(function (e) { e.id = uid(); });
                 copy.name = (f.name || 'Wohnung') + ' (Kopie)';
+                // Gleiches Haus, aber eigene Farbe und eigenes Muster, damit sich Kopie und Original auseinanderhalten lassen
+                copy.look = Object.assign({}, copy.look, LOOK.pick(state.flats));
                 state.flats.splice(state.flats.indexOf(f) + 1, 0, copy);
                 saveNow();
                 location.hash = 'w=' + copy.id;
@@ -2492,6 +2572,7 @@
             ? 'Orte als Luftlinie. Die KI schätzt diese Werte – bei wichtigen Strecken in einer Karte nachprüfen.'
             : 'Wichtige Orte (Arbeit, Familie …) trägst du auf der Übersicht unter „Personen“ ein, dann erscheinen hier die Entfernungen.' }));
 
+        var look = lookGroup(f, barLook);
         var objectPanel = panel('Objekt', [
                 group(null, [
                     fieldWrap('Art', kindSel, rent ? 'Mietwohnung – zum Vergleich mit Kaufwohnungen.' : 'Kaufwohnung mit Finanzierung.'),
@@ -2502,6 +2583,7 @@
                     numField(f, 'year', 'Baujahr', { dec: 0, noGroup: true }),
                     textField(f, 'notes', 'Notizen', { multiline: true, cls: 'span-2' })
                 ]),
+                look.el,
                 group('Energie & Heizung', [
                     numField(f, 'energyUse', 'Energieverbrauch', { unit: 'kWh/m²', dec: 1, hint: function () {
                         var e = WK.energyInfo(f);
@@ -2797,6 +2879,7 @@
 
         currentUpdate = function () {
             var a = WK.analyze(f, state.profile, state.flats);
+            look.draw();   // Gebäudeart folgt ohne eigene Wahl dem Baujahr
             wishPanel.update();
             costsPanel._update();
             updateRooms();

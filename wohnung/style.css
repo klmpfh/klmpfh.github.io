@@ -1397,3 +1397,139 @@ summary {
     .person { grid-template-columns: minmax(0, 1.2fr) 28px minmax(0, 1fr) 28px; }
     .page-head h1 { font-size: 24px; }
 }
+
+/* ── Bild je Wohnung (js/look.js) ──
+   Das SVG bringt nur den Farbton mit (--look-h); hell/dunkel entscheidet sich hier. */
+
+.look {
+    --look-bg: hsl(var(--look-h) 72% 87%);
+    --look-pat: hsl(var(--look-h) 62% 74%);
+    --look-house: hsl(var(--look-h) 42% 30%);
+    --look-roof: hsl(var(--look-h) 48% 22%);
+    --look-win: hsl(var(--look-h) 55% 93%);
+    --look-door: hsl(var(--look-h) 30% 16%);
+    --look-lit: #ffc62e;
+    --look-ground: hsl(var(--look-h) 35% 62%);
+    --look-garden: #6fae5a;
+    --look-tree: #3f8f4a;
+    flex: none;
+    display: block;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .look {
+        --look-bg: hsl(var(--look-h) 38% 25%);
+        --look-pat: hsl(var(--look-h) 42% 33%);
+        --look-house: hsl(var(--look-h) 45% 72%);
+        --look-roof: hsl(var(--look-h) 50% 84%);
+        --look-win: hsl(var(--look-h) 35% 22%);
+        --look-door: hsl(var(--look-h) 30% 14%);
+        --look-ground: hsl(var(--look-h) 30% 40%);
+        --look-garden: #4b7f3f;
+        --look-tree: #6cbf62;
+    }
+}
+
+:root[data-theme="dark"] .look {
+    --look-bg: hsl(var(--look-h) 38% 25%);
+    --look-pat: hsl(var(--look-h) 42% 33%);
+    --look-house: hsl(var(--look-h) 45% 72%);
+    --look-roof: hsl(var(--look-h) 50% 84%);
+    --look-win: hsl(var(--look-h) 35% 22%);
+    --look-door: hsl(var(--look-h) 30% 14%);
+    --look-ground: hsl(var(--look-h) 30% 40%);
+    --look-garden: #4b7f3f;
+    --look-tree: #6cbf62;
+}
+
+.look .lk-bg { fill: var(--look-bg); }
+.look .lk-pat { fill: var(--look-pat); }
+.look .lk-pat-line { fill: none; stroke: var(--look-pat); stroke-width: 1.4; }
+.look .lk-house { fill: var(--look-house); }
+.look .lk-roof { fill: var(--look-roof); }
+.look .lk-win { fill: var(--look-win); }
+.look .lk-lit { fill: var(--look-lit); }
+.look .lk-door { fill: var(--look-door); }
+.look .lk-rail { fill: var(--look-roof); }
+.look .lk-rail-line { fill: none; stroke: var(--look-roof); stroke-width: 0.9; }
+.look .lk-ground { fill: var(--look-ground); }
+.look .lk-garden { fill: var(--look-garden); }
+.look .lk-tree { fill: var(--look-tree); }
+.look .lk-trunk { fill: var(--look-roof); }
+.card-out .look { filter: grayscale(0.85); }
+
+/* Bild auf Karten, im Vergleich, in der Kopfleiste und auf der Karte */
+.card-head .look { border-radius: 9px; }
+.card-head .card-name { flex: 1; align-self: center; }
+
+.compare thead th a { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.look-th { border-radius: 7px; }
+
+.detail-look { flex: none; display: flex; }
+.detail-look:empty { display: none; }
+
+.map-flat[style*="--look-h"] { background: hsl(var(--look-h) 62% 38%); }
+
+/* Einstellungen fürs Bild in „Objekt“ */
+.look-editor {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.look-editor > .grid { flex: 1; min-width: 0; }
+
+.look-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.look-preview .look { border-radius: 16px; box-shadow: var(--theme-shadow-sm); }
+
+/* Farbregler zeigt den ganzen Farbkreis */
+.look-hue {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 14px;
+    margin: 13px 0;
+    border-radius: 7px;
+    background: linear-gradient(90deg, hsl(0 70% 55%), hsl(60 70% 55%), hsl(120 70% 45%), hsl(180 70% 45%), hsl(240 70% 60%), hsl(300 70% 55%), hsl(359 70% 55%));
+    cursor: pointer;
+}
+
+.look-hue::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--theme-gray-700);
+    box-shadow: var(--theme-shadow-sm);
+}
+
+.look-hue::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--theme-gray-700);
+}
+
+.look-checks { gap: 6px; }
+
+.look-check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+@media (max-width: 560px) {
+    .look-editor { flex-direction: column; align-items: stretch; }
+}

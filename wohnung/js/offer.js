@@ -14,7 +14,7 @@ var OFFER = (function () {
     var BASIS = [['adresse', 'genaue Adresse'], ['gebiet', 'nur ungefähre Lage']];
 
     // kind: 'both' | 'rent' | 'buy' | 'geo' (Entfernungen) | 'wish' (Wünsche) – die letzten beiden für Miete und Kauf
-    // type: 'num' | 'text' | 'enum' | 'steps' | 'distances' | 'wishes'
+    // type: 'num' | 'text' | 'enum' | 'steps' | 'distances' | 'wishes' | 'look' (Angaben fürs Bild, look.js)
     var FIELDS = [
         { key: 'name', kind: 'both', type: 'text', label: 'Spitzname', text: 'kurzer Name für die Wohnung, höchstens 40 Zeichen, z. B. "3 Zimmer Nordstadt"' },
         { key: 'address', kind: 'both', type: 'text', label: 'Adresse / Lage', text: 'Straße, PLZ, Ort, Stadtteil – so genau wie angegeben' },
@@ -27,6 +27,7 @@ var OFFER = (function () {
         { key: 'heatingType', kind: 'both', type: 'enum', options: WK.HEATING_TYPES, label: 'Heizungsart', text: 'Heizungsart; "Fußbodenheizung" allein sagt nichts darüber, dann null' },
         { key: 'heatPay', kind: 'both', type: 'enum', options: WK.HEAT_PAY, label: 'Abrechnung der Heizung', text: 'wie die Heizung abgerechnet wird, nur wenn es im Angebot steht (z. B. "Hausgeld inkl. Heizung" oder eigener Gasvertrag), sonst null' },
         { key: 'utilities', kind: 'both', type: 'num', label: 'Weitere laufende Kosten', text: 'weitere feste Kosten pro Monat, die nur diese Wohnung betreffen, z. B. Miete für den Stellplatz' },
+        { key: 'look', kind: 'both', type: 'look', label: 'Bild', text: 'Angaben für ein kleines gezeichnetes Bild der Wohnung, nur was im Angebot steht oder auf Fotos eindeutig zu sehen ist, sonst das Feld null: { "building": Gebäudeart, "floor": Etage der Wohnung als Zahl (Erdgeschoss/Hochparterre = 0, 1. OG = 1, Dachgeschoss = oberstes Geschoss), "floors": Anzahl der Geschosse des Hauses inkl. Erdgeschoss, "balcony": true bei Balkon, Loggia oder Terrasse, "garden": true bei Garten oder Gartenanteil } – Unbekanntes jeweils null\n  Erlaubt für "building": ' + LOOK.BUILDINGS.map(function (b) { return '"' + b[0] + '" = ' + b[1]; }).join(', ') + ' (Altbau = vor 1950, Hochhaus = ab etwa 8 Geschossen, Haus = Einfamilien-, Doppel- oder Reihenhaus)' },
         { key: 'notes', kind: 'both', type: 'text', label: 'Notizen', text: 'alles Weitere in Stichpunkten, Zeilen mit \\n getrennt: Zimmerzahl und -größen, Etage, Aufzug, Balkon, Keller, Stellplatz, Küche, Zustand und Sanierungen, frei ab, Befristung oder Kündigungsverzicht, Haustiere, WG erlaubt, Anbieter; außerdem Unklarheiten und Widersprüche' },
 
         { key: 'coldRent', kind: 'rent', type: 'num', label: 'Kaltmiete', text: 'Nettokaltmiete pro Monat; steht nur eine Warmmiete da: null, Warmmiete in notes' },
@@ -59,6 +60,7 @@ var OFFER = (function () {
             kind: 'rent', name: '3 Zimmer Nordstadt', address: 'Musterstraße 12, 12345 Musterstadt (Nordstadt)', link: 'https://example.com/angebot/123',
             area: 74.5, year: 1968, energyUse: 142, energyCert: 'verbrauch', energySource: 'gas', heatingType: 'zentral', heatPay: 'incl', utilities: 60,
             distanceBasis: 'adresse', station: 'U Nordstadt (U2)', stationM: 450,
+            look: { building: 'neubau', floor: 2, floors: 5, balcony: true, garden: null },
             notes: '3 Zimmer, 2. OG, kein Aufzug, Balkon\nStellplatz 60 € pro Monat\nFrei ab 01.03.\nUnklar: Ist Warmwasser in den Heizkosten enthalten?',
             coldRent: 890, serviceCharges: 140, heatingCosts: 95, deposit: 2670, rentType: 'staffel',
             steps: [{ year: 2, rent: 915 }, { year: 3, rent: 940 }]
@@ -67,6 +69,7 @@ var OFFER = (function () {
             kind: 'buy', name: 'Altbau am Park', address: '54321 Beispielstadt (Altstadt)', link: null,
             area: 82, year: 1912, energyUse: null, energyCert: null, energySource: 'gas', heatingType: 'etage', heatPay: null, utilities: null,
             distanceBasis: 'gebiet', station: null, stationM: null,
+            look: { building: 'altbau', floor: 0, floors: null, balcony: null, garden: true },
             notes: '3 Zimmer, Hochparterre, Bad 2018 saniert, Keller\nEnergieausweis: Denkmalschutz, nicht erforderlich\nSonderumlage für das Dach angekündigt, Höhe unklar',
             price: 329000, inventory: 6000, state: 'NW', brokerPct: 3.57, hoa: 310, hoaApport: 205, propertyTax: 420
         }
@@ -88,7 +91,7 @@ var OFFER = (function () {
     function wrap(flat) { return { app: 'wohnungskauf', version: 1, kind: 'flat', flat: flat }; }
 
     function fieldLine(f) {
-        var type = f.type === 'num' ? 'Zahl' : f.type === 'text' ? 'Text' : f.options ? 'Auswahl' : 'Liste';
+        var type = f.type === 'num' ? 'Zahl' : f.type === 'text' ? 'Text' : f.options ? 'Auswahl' : f.type === 'look' ? 'Objekt' : 'Liste';
         return '- "' + f.key + '" (' + type + '): ' + f.text +
             (f.options ? '\n  Erlaubt: ' + f.options.map(function (o) { return '"' + o[0] + '" = ' + o[1]; }).join(', ') : '');
     }
@@ -231,6 +234,12 @@ var OFFER = (function () {
             return f.key === 'year' && x !== null ? (x >= 1000 && x <= 2200 ? Math.round(x) : null) : x;
         }
         if (f.type === 'enum') return toOption(v, f.options);
+        if (f.type === 'look') {
+            // Farbe und Muster sucht die KI nicht aus, nur was das Haus zeigt
+            var look = LOOK.normalize(v);
+            if (look) { delete look.hue; delete look.pattern; }
+            return look && Object.keys(look).length ? look : null;
+        }
         if (f.type === 'steps') {
             if (!Array.isArray(v)) return null;
             var steps = v.filter(isObj).map(function (s) { return { year: toNum(s.year, parseNum), rent: toNum(s.rent, parseNum) }; })
@@ -293,7 +302,8 @@ var OFFER = (function () {
                 return;
             }
             var x = toValue(f, v, parseNum);
-            if (x === null) ignored.push(f.label); else flat[f.key] = x;
+            if (x !== null) flat[f.key] = x;
+            else if (f.type !== 'look') ignored.push(f.label);   // Bild ohne Angaben ist kein Fehler
         });
         if (!Object.keys(flat).length) return { error: 'In der Antwort wurden keine Wohnungsdaten gefunden.' };
         if (flat.steps && !flat.rentType) flat.rentType = 'staffel';

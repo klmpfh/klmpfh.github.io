@@ -242,7 +242,9 @@ var FLATMAP = (function () {
         }
 
         function badge(x, attrs) {
-            return el('span', Object.assign({ class: 'map-mark map-' + x.kind + (x.out ? ' is-out' : '') }, attrs), [el('span', { text: x.mark })]);
+            // Wohnungen in der Farbe ihres Bildes (look.js), damit man sie auf der Karte wiedererkennt
+            var hue = x.hue != null && !x.out ? { style: '--look-h:' + x.hue } : null;
+            return el('span', Object.assign({ class: 'map-mark map-' + x.kind + (x.out ? ' is-out' : '') }, hue, attrs), [el('span', { text: x.mark })]);
         }
 
         function distances(x) {

@@ -109,6 +109,10 @@ relativ, über die eigene `src`-Angabe.
   Entfernungen zu den Orten und zur nächsten U-/S-Bahn stehen je Wohnung und im Vergleich. Karte der Wohnungen und wichtigen Orte auf der Übersicht (`js/map.js`, Leaflet in `vendor/`, Kacheln von tile.openstreetmap.de):
   lädt erst nach Zustimmung, weil die Adressen zum Finden an Photon (photon.komoot.io, `js/geo.js`, höchstens eine Anfrage pro Sekunde) gehen. Jede Adresse wird nur einmal gesucht, die Koordinaten stehen danach bei der Wohnung bzw. beim Ort (`geo`, auch im Abgleich und Export).
   Beträge tragen ihre Bezugsgröße: „für alle“ (ganze Wohnung) oder „für <Name>“ (was nach den Beiträgen der anderen bei der Person „Ich“ bleibt).
+  Jede Wohnung hat ein kleines Bild zum Wiedererkennen (`js/look.js`): ein Inline-SVG aus wenigen Angaben im Feld `look`
+  (Farbton, Muster, Gebäudeart, Etage, Geschosse, Balkon, Garten) statt einer Bilddatei. Neue Wohnungen bekommen Farbe und Muster,
+  die sich möglichst von den vorhandenen abheben; die KI füllt Gebäudeart, Etage, Balkon und Garten aus dem Angebot, im Bereich
+  „Objekt“ lässt sich alles ändern. Die Farbe erscheint auch im Vergleich und auf der Karte.
 - `/projektzeit/` – Projektzeit: Arbeitszeit je Kunde/Projekt live starten, pausieren und stoppen (mehrere Pausen je Eintrag).
   Je Eintrag Kunde/Projekt, Details, Ort (z. B. Zuhause – für die Steuer), Beginn und Ende mit Tag und Uhrzeit. Bei laufender Uhr
   lässt sich der Beginn direkt unter der Uhr ändern (Feld oder −5/−15/−30/−60 Min, Hinweis bei Überschneidung); bei stehender Uhr
