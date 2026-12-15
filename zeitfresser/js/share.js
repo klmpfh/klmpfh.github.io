@@ -1,7 +1,7 @@
 /* Zeitfresser – Ergebnis als Bild teilen.
  *
  * Zeichnet Balken (Woche + Tage, mit verplant/frei), Kreisdiagramm und eine
- * Legende inklusive Unterpunkte auf ein Canvas und bietet das PNG im Flyover
+ * Legende inklusive Unterpunkte (im Modus Gesamtzeit ohne die Balken je Tag) auf ein Canvas und bietet das PNG im Flyover
  * zum Kopieren, Teilen (Web Share API, v. a. am Handy) oder Herunterladen an.
  * Nutzt dieselben Berechnungen wie die Diagramme (computeDayRows,
  * computeSunburst) und die Farben des aktuellen Hell/Dunkel-Designs.
@@ -88,7 +88,9 @@ function renderShareCanvas(scenario) {
     const sc = scopedScenario(scenario);
     const t = shareTheme();
     const colors = computeColors(sc);
-    const days = computeDayRows(sc, colors);
+    const total = isTotal(sc);
+    // Gesamtzeit: keine Übersicht zu Tagen im Bild
+    const days = total ? [] : computeDayRows(sc, colors);
     const sun = computeSunburst(sc, colors);
     const legend = shareLegendRows(sc, colors);
     const ref = weekRef(sc);
@@ -96,7 +98,8 @@ function renderShareCanvas(scenario) {
     // Höhen vorab bestimmen
     const headH = 92;
     const barHeadH = 22, weekRowH = 34, dayRowH = 28, rowGap = 8;
-    const barsH = barHeadH + weekRowH + 14 + (days.length - 1) * (dayRowH + rowGap);
+    // Ohne Balken bleiben nach dem Kopf nur 10 px Abstand (unten kommen 30 px dazu)
+    const barsH = total ? -20 : barHeadH + weekRowH + 14 + (days.length - 1) * (dayRowH + rowGap);
     const sunSize = 380;
     const legRowH = 26;
     const legendH = legend.length * legRowH + (sun.total - ref > EPS ? 40 : 0);
@@ -124,10 +127,10 @@ function renderShareCanvas(scenario) {
     ctx.font = font(16, 500);
     ctx.fillStyle = t.muted;
     const free = ref - sun.total;
-    let sub = fmtHours(sun.total) + ' von ' + fmtHours(ref) + ' pro Woche verplant · ' +
+    let sub = fmtHours(sun.total) + ' von ' + fmtHours(ref) + (total ? ' Gesamtzeit' : ' pro Woche') + ' verplant · ' +
         (free >= -EPS ? fmtHours(Math.max(0, free)) + ' frei' : fmtHours(-free) + ' zu viel');
-    if (sc.hoursPerDay !== 24) sub += ' · Bezug ' + fmtHours(sc.hoursPerDay) + ' pro Tag';
-    if (dayCount(sc) < 7) sub += ' · ' + fmtDays(sc.days);
+    if (!total && sc.hoursPerDay !== 24) sub += ' · Bezug ' + fmtHours(sc.hoursPerDay) + ' pro Tag';
+    if (!total && dayCount(sc) < 7) sub += ' · ' + fmtDays(sc.days);
     ctx.fillText(sub, L, y + 54);
     y += headH;
 
@@ -138,12 +141,14 @@ function renderShareCanvas(scenario) {
     const sumX = barX + barW + gap + sumW;   // rechtsbündig
     const freeX = R;
 
-    ctx.font = font(12, 700);
-    ctx.fillStyle = t.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText('VERPLANT', sumX, y + barHeadH / 2);
-    ctx.fillText('FREI', freeX, y + barHeadH / 2);
-    y += barHeadH;
+    if (!total) {
+        ctx.font = font(12, 700);
+        ctx.fillStyle = t.muted;
+        ctx.textAlign = 'right';
+        ctx.fillText('VERPLANT', sumX, y + barHeadH / 2);
+        ctx.fillText('FREI', freeX, y + barHeadH / 2);
+        y += barHeadH;
+    }
 
     days.forEach(r => {
         const isWeek = r.day == null;
@@ -201,7 +206,7 @@ function renderShareCanvas(scenario) {
             y += 14;
         }
     });
-    y += 30 - rowGap;
+    y += total ? 10 : 30 - rowGap;
 
     // ── Kreisdiagramm ──
     const k = sunSize / 320;
@@ -269,7 +274,7 @@ function renderShareCanvas(scenario) {
         ctx.textAlign = 'left';
         ctx.fillStyle = t.danger;
         ctx.font = font(14, 700);
-        ctx.fillText('⚠ ' + fmtHours(sun.total - ref) + ' mehr, als die Woche hat', lx, ly + 22);
+        ctx.fillText('⚠ ' + fmtHours(sun.total - ref) + ' mehr, als ' + (total ? 'die Gesamtzeit' : 'die Woche') + ' hat', lx, ly + 22);
     }
     y += lowerH;
 

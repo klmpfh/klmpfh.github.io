@@ -3,7 +3,8 @@
  * Aufbau im localStorage (Schlüssel STORE_KEY):
  *   { version: 1, activeId, scenarios: [Szenario, ...], stamps }
  * Szenario:
- *   { id, name, hoursPerDay, days: [Mo..So als bool], nodes: [Knoten, ...], pos }
+ *   { id, name, mode: 'week' | 'total', hoursPerDay, totalHours, days: [Mo..So als bool],
+ *     nodes: [Knoten, ...], pos }
  * Knoten (höchstens zwei Ebenen: Thema → Unterpunkte über children):
  *   { id, name, amount, per: 'week' | 'day', days: [Mo..So als bool],
  *     colorSlot (nur bei obersten Punkten relevant), collapsed, children, pos }
@@ -24,6 +25,13 @@
  * Rest "nicht zugeordnet"; ergeben sie mehr, wird das als Fehler markiert.
  * Pro Tag gilt der Wert an jedem gewählten Tag für sich, pro Woche ist er ein
  * Budget, dessen Rest sich flexibel auf die Tage verteilt (siehe dayPlan).
+ *
+ * mode = 'total' (Gesamtzeit): Das Szenario hat keinen Bezug zu Tagen. Bezugsgröße
+ * ist totalHours, jeder Wert ist ein Stundenbudget insgesamt. Gerechnet wird mit
+ * derselben Logik wie bei der Woche: scopedScenario macht daraus ein Szenario, in
+ * dem alles an allen Tagen gilt und jeder Wert "pro Woche" ist; die Tage tauchen
+ * dann in der Oberfläche nirgends auf. hoursPerDay und days bleiben gespeichert,
+ * falls wieder auf die Woche umgeschaltet wird (siehe setScenarioMode).
  */
 'use strict';
 
@@ -32,6 +40,7 @@ const DAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const DAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const SLOT_COUNT = 12;
 const EPS = 1e-6;
+const MAX_TOTAL_HOURS = 100000;
 
 let store = null;
 let stamps = {};        // Zeitstempel je Feld (sync.js) …
@@ -59,7 +68,7 @@ function createNode(opts) {
 }
 
 function createScenario(name) {
-    return { id: uid(), name: name, hoursPerDay: 24, days: allDays(), nodes: [] };
+    return { id: uid(), name: name, mode: 'week', hoursPerDay: 24, totalHours: 168, days: allDays(), nodes: [] };
 }
 
 function createExampleScenario() {
@@ -133,11 +142,14 @@ function limitDepth(nodes) {
 function sanitizeScenario(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const hpd = Number(raw.hoursPerDay);
+    const total = Number(raw.totalHours);
     const days = sanitizeDays(raw.days);
     return {
         id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
         name: typeof raw.name === 'string' ? raw.name : 'Szenario',
+        mode: raw.mode === 'total' ? 'total' : 'week',
         hoursPerDay: isFinite(hpd) && hpd > 0 && hpd <= 24 ? hpd : 24,
+        totalHours: isFinite(total) && total > 0 && total <= MAX_TOTAL_HOURS ? total : 168,
         days: days.some(Boolean) ? days : allDays(),
         pos: Number.isFinite(raw.pos) ? raw.pos : null,
         nodes: limitDepth(Array.isArray(raw.nodes) ? raw.nodes.map(sanitizeNode).filter(Boolean) : [])
@@ -231,7 +243,47 @@ function scopedNode(node, days) {
 }
 
 function scopedScenario(sc) {
+    if (isTotal(sc)) {
+        // Gesamtzeit: alles gilt an allen Tagen und jeder Wert ist ein Gesamtbudget ("pro Woche")
+        const flat = n => Object.assign({}, n, { per: 'week', days: allDays(), children: n.children.map(flat) });
+        return Object.assign({}, sc, { days: allDays(), nodes: sc.nodes.map(flat) });
+    }
     return Object.assign({}, sc, { nodes: sc.nodes.map(n => scopedNode(n, sc.days)) });
+}
+
+function isTotal(sc) {
+    return sc.mode === 'total';
+}
+
+/** Wofür die Prozente stehen: "der Woche" bzw. "der Gesamtzeit". */
+function refName(sc) {
+    return isTotal(sc) ? 'der Gesamtzeit' : 'der Woche';
+}
+
+/**
+ * Schaltet zwischen Woche (mit Tagen) und Gesamtzeit (ohne Tage) um. Die Werte
+ * bleiben inhaltlich gleich: Beim Wechsel zur Gesamtzeit wird aus jedem Wert
+ * die Stundenzahl pro Woche (Tageswerte × Tage) und die Bezugsgröße zur
+ * bisherigen Woche. Zurück zur Woche gelten diese Werte pro Woche und
+ * verteilen sich auf die gespeicherten Tage der Punkte.
+ */
+function setScenarioMode(sc, mode) {
+    if (mode === sc.mode || (mode !== 'week' && mode !== 'total')) return;
+    if (mode === 'total') {
+        const scoped = scopedScenario(sc);
+        const convert = (nodes, scopedNodes) => nodes.forEach((n, i) => {
+            const s = scopedNodes[i];
+            if (n.amount && n.per === 'day') n.amount = n.amount * dayCount(s);
+            n.per = 'week';
+            convert(n.children, s.children);
+        });
+        convert(sc.nodes, scoped.nodes);
+        sc.totalHours = weekRef(scoped) || 168;
+    } else {
+        // In der Gesamtzeit neu angelegte Punkte stehen noch auf "pro Tag" – ihr Wert ist aber ein Gesamtwert.
+        walk(sc.nodes, n => { n.per = 'week'; });
+    }
+    sc.mode = mode;
 }
 
 /** Anzahl der Wochentage eines Punkts oder Szenarios. */
@@ -326,7 +378,7 @@ function isEven(node) {
 }
 
 function weekRef(sc) {
-    return sc.hoursPerDay * dayCount(sc);
+    return isTotal(sc) ? sc.totalHours : sc.hoursPerDay * dayCount(sc);
 }
 
 /* ── Export / Import (JSON) ── */
@@ -338,7 +390,7 @@ function scenarioToExport(sc) {
         app: EXPORT_APP,
         version: 1,
         exportedAt: new Date().toISOString(),
-        scenario: { name: sc.name, hoursPerDay: sc.hoursPerDay, days: sc.days, nodes: sc.nodes }
+        scenario: { name: sc.name, mode: sc.mode, hoursPerDay: sc.hoursPerDay, totalHours: sc.totalHours, days: sc.days, nodes: sc.nodes }
     };
 }
 

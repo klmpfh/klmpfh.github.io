@@ -107,8 +107,11 @@ function buildNode(node, parent, colors, index, count) {
         per.appendChild(opt);
     });
     per.value = node.per;
+    // Gesamtzeit: statt der Einheit (ausgeblendet) steht nur "h" hinter dem Wert
+    const unit = el('span', 'node-unit', 'h');
+    unit.setAttribute('aria-hidden', 'true');
     // Erst die Einheit wählen, dann den Wert eintragen.
-    amountWrap.append(per, amount);
+    amountWrap.append(per, amount, unit);
 
     const scDays = activeScenario().days;
     const days = el('div', 'node-days');
@@ -168,9 +171,9 @@ function buildNode(node, parent, colors, index, count) {
 }
 
 /** Knöpfe, wenn die Unterpunkte mehr ergeben als der eingetragene Wert. */
-function buildSumActions(node) {
+function buildSumActions(node, total) {
     const wrap = el('span', 'info-actions');
-    const set = el('button', 'btn-info', fmtNumber(childrenAmount(node)) + (node.per === 'day' ? ' h/T' : ' h/W') + ' eintragen');
+    const set = el('button', 'btn-info', fmtNumber(childrenAmount(node)) + (total ? ' h' : node.per === 'day' ? ' h/T' : ' h/W') + ' eintragen');
     set.type = 'button';
     set.dataset.action = 'sum-set';
     set.title = node.per === 'day' ? 'Den vollsten Tag der Unterpunkte als festen Wert pro Tag eintragen'
@@ -187,6 +190,7 @@ function buildSumActions(node) {
 function updateInfos() {
     const sc = scopedScenario(activeScenario());
     const ref = weekRef(sc);
+    const total = isTotal(sc);
     walk(sc.nodes, node => {
         const wrap = document.querySelector('.node[data-id="' + node.id + '"]');
         if (!wrap) return;
@@ -203,9 +207,12 @@ function updateInfos() {
             info.appendChild(el('span', 'info-hint', '⚠ Keine Wochentage des Szenarios gewählt – zählt nicht mit.'));
         } else {
             // Kurzform der Einheiten: h/T = Stunden pro Tag, h/W = Stunden pro Woche.
+            // Gesamtzeit: nur Stunden insgesamt (scopedScenario macht daraus Wochenwerte an allen Tagen).
             const perDay = h => fmtNumber(h) + ' h/T';
-            const perWeek = h => fmtNumber(h) + ' h/W';
-            const parts = node.per === 'day'
+            const perWeek = h => fmtNumber(h) + (total ? ' h' : ' h/W');
+            const parts = total
+                ? [fmtPercent(w / ref) + ' der Gesamtzeit']
+                : node.per === 'day'
                 ? ['= ' + perWeek(w), fmtDays(node.days), fmtPercent(w / ref) + ' der Woche']
                 : [(even ? '= ' : 'Ø ') + perDay(w / n), fmtDays(node.days), fmtPercent(w / ref) + ' der Woche'];
             info.appendChild(el('span', 'info-main', parts.join(' · ')));
@@ -218,7 +225,7 @@ function updateInfos() {
                 info.appendChild(span);
             };
             if (auto) {
-                info.appendChild(el('span', 'info-auto', 'Σ automatisch: ' + (fmtDayHours(plan.kids) || 'Summe der Unterpunkte')));
+                info.appendChild(el('span', 'info-auto', 'Σ automatisch: ' + (total ? fmtHours(w) : fmtDayHours(plan.kids) || 'Summe der Unterpunkte')));
             } else if (plan) {
                 const label = node.name.trim() || 'dieses Thema';
                 const rest = sumOf(plan.rest), tooMuch = sumOf(plan.over);
@@ -227,10 +234,12 @@ function updateInfos() {
                     info.appendChild(el('span', 'info-warn zf-pulse', node.per === 'day'
                         ? '⚠ Unterpunkte mehr als „' + label + '“ (' + perDay(node.amount) + '), zu viel: ' + fmtDayHours(plan.over)
                         : '⚠ Unterpunkte: ' + perWeek(sumOf(plan.kids)) + ' – ' + perWeek(tooMuch) + ' mehr als „' + label + '“'));
-                    info.appendChild(buildSumActions(node));
+                    info.appendChild(buildSumActions(node, total));
                 }
                 if (rest > EPS) {
-                    addRest(node.per === 'day'
+                    addRest(total
+                        ? 'Unterpunkte: ' + fmtNumber(sumOf(plan.kids)) + ' von ' + perWeek(w) + ' – ' + perWeek(rest) + ' nicht zugeordnet'
+                        : node.per === 'day'
                         ? 'Nicht zugeordnet: ' + fmtDayHours(plan.rest) + ' (' + perWeek(rest) + ')'
                         : 'Unterpunkte: ' + fmtNumber(sumOf(plan.kids)) + ' von ' + perWeek(w) + ' – ' + perWeek(rest) +
                             ' nicht zugeordnet, flexibel verteilt: ' + fmtDayHours(plan.rest));
@@ -381,6 +390,24 @@ function initDragAndDrop(tree, onChange) {
 
 function initEditor(onChange) {
     const tree = document.getElementById('tree');
+
+    // Zeigen auf einen Punkt (Maus) oder Fokus darin (Tastatur, Tippen) hebt ihn in den Diagrammen hervor.
+    let hoverId = null, focusId = null;
+    const nodeIdOf = target => {
+        const wrap = target && target.closest ? target.closest('.node') : null;
+        return wrap ? wrap.dataset.id : null;
+    };
+    const highlight = () => setChartHighlight(hoverId || focusId);
+    tree.addEventListener('pointerover', e => {
+        if (e.pointerType !== 'mouse') return;
+        hoverId = nodeIdOf(e.target);
+        highlight();
+    });
+    tree.addEventListener('pointerleave', () => { hoverId = null; highlight(); });
+    tree.addEventListener('focusin', e => { focusId = nodeIdOf(e.target); highlight(); });
+    tree.addEventListener('focusout', e => {
+        if (!tree.contains(e.relatedTarget)) { focusId = null; highlight(); }
+    });
 
     function nodeFromEvent(e) {
         const wrap = e.target.closest('.node');

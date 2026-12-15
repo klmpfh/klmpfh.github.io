@@ -134,6 +134,9 @@ relativ, über die eigene `src`-Angabe.
   Je Szenario Stunden pro Tag und Wochentage (z. B. nur Mo–Fr), die für alle Themen gelten.
   Kreisdiagramm (innen Themen, außen Unterpunkte) und Balken je Wochentag. Mehrere Szenarien, gespeichert im localStorage,
   Übertragung zwischen Geräten per Einmal-Link wie in Wohnung (`js/sync.js`, `js/transfer.js`) oder JSON-Export/-Import je Szenario.
+  Je Szenario wählbar: „Woche mit Tagen“ oder „Gesamtzeit ohne Tage“ (`mode: 'total'`, `totalHours`) – dann gibt es nur Stunden
+  insgesamt, keine Tagesbalken auf der Seite und im Bild-Export. Hover oder Fokus auf einen Eintrag der Liste hebt ihn in den
+  Diagrammen hervor wie Hover dort.
 
 ## Entwicklung
 

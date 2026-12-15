@@ -21,7 +21,8 @@
  * Tag aus seinen Unterpunkten plus dem Rest: beim Tageswert, was an diesem Tag
  * fehlt, beim Wochenwert so verteilt, dass die Tage möglichst gleich voll werden.
  *
- * Tage, die im Szenario nicht gewählt sind, fehlen ganz.
+ * Tage, die im Szenario nicht gewählt sind, fehlen ganz. Im Modus Gesamtzeit
+ * (ohne Tage) gibt es nur das Kreisdiagramm, die Balken je Tag entfallen.
  *
  * Maßstab: Alle Zeilen teilen sich denselben, damit dieselbe Stundenzahl an
  * jedem Tag gleich lang ist. Ist ein Tag überbucht, werden deshalb alle
@@ -47,9 +48,9 @@ function nodeLabel(path, node) {
 
 /* ── Tooltip-Texte ── */
 
-function tipNode(label, node, ref, scaledBy) {
+function tipNode(label, node, ref, scaledBy, total) {
     const w = weeklyHours(node);
-    const lines = [
+    const lines = total ? [label, fmtHours(w) + ' · ' + fmtPercent(w / ref) + ' der Gesamtzeit'] : [
         label,
         fmtHours(w) + ' pro Woche · ' + fmtPercent(w / ref) + ' der Woche',
         (isEven(node) ? '' : 'Ø ') + fmtHours(w / dayCount(node)) + ' pro Tag · ' + fmtDays(node.days)
@@ -63,7 +64,7 @@ function tipScaled(scaledBy) {
 }
 
 function tipRest(label, hours, ref, unit, flexible) {
-    return label + ' – nicht zugeordnet\n' + fmtHours(hours) + ' ' + unit + ' · ' + fmtPercent(hours / ref) +
+    return label + ' – nicht zugeordnet\n' + fmtHours(hours) + (unit ? ' ' + unit : '') + ' · ' + fmtPercent(hours / ref) +
         (flexible ? '\nflexibel, gleichmäßig auf die Tage verteilt' : '');
 }
 
@@ -244,6 +245,7 @@ function arcPath(cx, cy, r1, r2, a0, a1) {
  *  'over' (rote Kante: Unterpunkte zu groß) | 'free' (color = null). */
 function computeSunburst(sc, colors) {
     const ref = weekRef(sc);
+    const tot = isTotal(sc);
     const total = sumWeekly(sc.nodes);
     const depth = Math.max(1, treeDepth(sc.nodes));
     const ring = Math.min(48, (SB.RMAX - SB.R0) / depth);
@@ -258,7 +260,7 @@ function computeSunburst(sc, colors) {
         const label = nodeLabel('', node);
         const end = a + w * perHour;
         const color = colors.get(node.id);
-        arcs.push({ kind: 'node', r1: r1, r2: r2, a0: a, a1: end, color: color, id: node.id, tip: tipNode(label, node, ref, null) });
+        arcs.push({ kind: 'node', r1: r1, r2: r2, a0: a, a1: end, color: color, id: node.id, tip: tipNode(label, node, ref, null, tot) });
 
         if (node.children.length) {
             const plan = dayPlan(node);
@@ -269,17 +271,17 @@ function computeSunburst(sc, colors) {
                 const shown = sumOf(dayPlan(c).hours.map((h, d) => h * plan.scale[d]));
                 const scaledBy = real - shown > EPS ? (node.name.trim() || 'Ohne Namen') : null;
                 arcs.push({ kind: 'node', r1: r2, r2: r3, a0: ca, a1: ca + shown * perHour, color: colors.get(c.id), id: c.id,
-                    tip: tipNode(nodeLabel(label, c), c, ref, scaledBy) });
+                    tip: tipNode(nodeLabel(label, c), c, ref, scaledBy, tot) });
                 ca += shown * perHour;
             });
             const rest = sumOf(plan.rest), over = sumOf(plan.over);
             if (rest > EPS) {
-                arcs.push({ kind: 'rest', r1: r2, r2: r3, a0: ca, a1: end, color: color, id: node.id, tip: tipRest(label, rest, ref, 'pro Woche', false) });
+                arcs.push({ kind: 'rest', r1: r2, r2: r3, a0: ca, a1: end, color: color, id: node.id, tip: tipRest(label, rest, ref, tot ? '' : 'pro Woche', false) });
             }
             if (over > EPS) {
                 // Rote Kante außen am Ring der Unterpunkte: hier passt etwas nicht.
                 arcs.push({ kind: 'over', r1: r3 + 1, r2: r3 + 5, a0: a, a1: ca, color: null, id: node.id,
-                    tip: label + ' – Unterpunkte zu groß\n⚠ ' + (node.per === 'day'
+                    tip: label + ' – Unterpunkte zu groß\n⚠ ' + (node.per === 'day' && !tot
                         ? 'zu viel: ' + fmtDayHours(plan.over)
                         : fmtHours(sumOf(plan.kids)) + ' eingetragen, aber nur ' + fmtHours(w) + ' verfügbar – ' + fmtHours(over) + ' zu viel') });
             }
@@ -288,7 +290,7 @@ function computeSunburst(sc, colors) {
     });
 
     if (ref - total > EPS) {
-        arcs.push({ kind: 'free', r1: SB.R0, r2: SB.R0 + ring, a0: a, a1: 2 * Math.PI, color: null, id: null, tip: tipFree(ref - total, ref, 'der Woche') });
+        arcs.push({ kind: 'free', r1: SB.R0, r2: SB.R0 + ring, a0: a, a1: 2 * Math.PI, color: null, id: null, tip: tipFree(ref - total, ref, refName(sc)) });
     }
     return { arcs: arcs.filter(x => x.a1 - x.a0 >= 1e-4), total: total, ref: ref };
 }
@@ -345,7 +347,7 @@ function renderSunburst(svg, sc, colors) {
         svg.appendChild(warn);
     }
 
-    svg.setAttribute('aria-label', 'Kreisdiagramm der Woche: ' + fmtHours(data.total) + ' von ' + fmtHours(data.ref) + ' verplant.');
+    svg.setAttribute('aria-label', 'Kreisdiagramm ' + refName(sc) + ': ' + fmtHours(data.total) + ' von ' + fmtHours(data.ref) + ' verplant.');
 }
 
 /* ── Legende (dient zugleich als Tabellenansicht der obersten Ebene) ── */
@@ -390,7 +392,7 @@ function renderLegend(el, sc, colors) {
         key.className = 'legend-key';
         const sw = document.createElement('span');
         sw.className = 'legend-swatch swatch-rest';
-        const flexible = sc.nodes.some(n => dayPlan(n).flexible);
+        const flexible = !isTotal(sc) && sc.nodes.some(n => dayPlan(n).flexible);
         key.append(sw, document.createTextNode('schraffiert in Themenfarbe: von den Unterpunkten nicht abgedeckt' +
             (flexible ? ' (an den Tagen blasser: Wochenwert, flexibel verteilt)' : '')));
         el.appendChild(key);
@@ -400,7 +402,7 @@ function renderLegend(el, sc, colors) {
         const warn = document.createElement('p');
         warn.className = 'legend-warn';
         warn.textContent = '⚠ Zusammen ' + fmtHours(total) + ' – das sind ' + fmtHours(total - ref) +
-            ' mehr, als die Woche hat (' + fmtHours(ref) + ').';
+            ' mehr, als ' + (isTotal(sc) ? 'die Gesamtzeit' : 'die Woche') + ' hat (' + fmtHours(ref) + ').';
         el.appendChild(warn);
     }
 }
@@ -408,9 +410,48 @@ function renderLegend(el, sc, colors) {
 function renderCharts() {
     const sc = scopedScenario(activeScenario());
     const colors = computeColors(sc);
-    renderDays(document.getElementById('days'), sc, colors);
+    const days = document.getElementById('days');
+    if (isTotal(sc)) days.textContent = '';   // Gesamtzeit: keine Tage, die Box ist ausgeblendet
+    else renderDays(days, sc, colors);
     renderSunburst(document.getElementById('sunburst'), sc, colors);
     renderLegend(document.getElementById('legend'), sc, colors);
+    applyChartHighlight();
+}
+
+/* ── Hervorheben aus der Liste der Einträge ──
+ * Zeigt man in der Eingabe auf einen Punkt (Maus oder Tastaturfokus), werden
+ * seine Teile in allen Diagrammen so hervorgehoben, als zeigte man dort
+ * darauf: alles andere wird blasser. Bei einem Thema gehören dazu auch seine
+ * Unterpunkte und der nicht zugeordnete Rest. Die Kennung bleibt gemerkt,
+ * damit die Hervorhebung ein Neuzeichnen der Diagramme (beim Tippen) übersteht. */
+
+let chartHighlightId = null;
+
+function setChartHighlight(id) {
+    if (id === chartHighlightId) return;
+    chartHighlightId = id;
+    applyChartHighlight();
+}
+
+function applyChartHighlight() {
+    const roots = ['sunburst', 'days', 'legend'].map(id => document.getElementById(id));
+    roots.forEach(r => {
+        r.classList.remove('zf-hl');
+        r.querySelectorAll('.is-hl').forEach(e => e.classList.remove('is-hl'));
+    });
+    if (!chartHighlightId) return;
+    const hit = findNode(activeScenario().nodes, chartHighlightId);
+    if (!hit) return;
+    const ids = [hit.node.id].concat(hit.node.children.map(c => c.id));
+    let any = false;
+    roots.forEach(r => {
+        ids.forEach(id => r.querySelectorAll('[data-id="' + id + '"]').forEach(e => {
+            e.classList.add('is-hl');
+            any = true;
+        }));
+    });
+    // Nur abdunkeln, wenn es auch etwas Hervorgehobenes gibt (z. B. nicht bei 0 h)
+    if (any) roots.forEach(r => r.classList.add('zf-hl'));
 }
 
 /* ── Tooltip & Klick auf Segmente ── */

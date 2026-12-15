@@ -1360,3 +1360,71 @@ button:focus-visible {
         animation: none;
     }
 }
+
+/* ── Hervorheben aus der Liste der Einträge (siehe applyChartHighlight in charts.js) ──
+   Wirkt wie das Zeigen auf ein Segment im Diagramm: alles andere wird blasser. */
+
+#sunburst.zf-hl .seg,
+#days.zf-hl .day-seg {
+    opacity: 0.55;
+}
+
+#sunburst.zf-hl .seg.is-hl,
+#sunburst.zf-hl .seg-over,
+#days.zf-hl .day-seg.is-hl {
+    opacity: 1;
+}
+
+#legend .legend-list li.is-hl {
+    background: var(--theme-surface-muted);
+}
+
+/* ── Bezug Gesamtzeit (ohne Tage): alles mit Tagen ausblenden ── */
+
+.scenario-bar .field-mode {
+    flex: 0 1 200px;
+}
+
+.node-unit {
+    display: none;
+    align-self: center;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.field-total,
+.mode-total-only {
+    display: none;
+}
+
+.zf-total .field-total,
+.zf-total .mode-total-only {
+    display: block;
+}
+
+.zf-total .field-week,
+.zf-total .mode-week-only,
+.zf-total [data-panel="days"],
+.zf-total .node-per,
+.zf-total .node-days {
+    display: none;
+}
+
+.zf-total .node-unit {
+    display: inline;
+}
+
+@container editor (max-width: 1000px) {
+    .zf-total .node-row {
+        grid-template-areas: "handle toggle swatch name amount actions";
+    }
+}
+
+@container editor (max-width: 520px) {
+    .zf-total .node-row {
+        grid-template-areas:
+            "handle toggle swatch name"
+            ". . . amount"
+            ". . . actions";
+    }
+}

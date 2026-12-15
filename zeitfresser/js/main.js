@@ -21,7 +21,21 @@ function renderScenarioBar() {
         hpd.value = fmtNumber(sc.hoursPerDay);
         hpd.classList.remove('invalid');
     }
+    const total = document.getElementById('totalHours');
+    if (document.activeElement !== total) {
+        total.value = fmtNumber(sc.totalHours);
+        total.classList.remove('invalid');
+    }
+    document.getElementById('scenarioMode').value = sc.mode;
+    applyMode();
     renderScenarioDays();
+}
+
+/** Gesamtzeit: alles, was mit Tagen zu tun hat, ausblenden (per CSS über .zf-total). */
+function applyMode() {
+    const total = isTotal(activeScenario());
+    document.body.classList.toggle('zf-total', total);
+    document.getElementById('weekTitle').textContent = total ? 'Gesamt' : 'Woche';
 }
 
 function renderScenarioDays() {
@@ -165,9 +179,10 @@ function updatePanelSummaries() {
         }
     }
 
-    set('sumScenario', (sc.name.trim() || 'Ohne Namen') +
-        (sc.hoursPerDay !== 24 ? ' · ' + fmtShort(sc.hoursPerDay) + ' h/Tag' : '') +
-        (dayCount(sc) < 7 ? ' · ' + fmtDays(sc.days) : ''));
+    set('sumScenario', (sc.name.trim() || 'Ohne Namen') + (isTotal(sc)
+        ? ' · Gesamtzeit ' + fmtShort(sc.totalHours) + ' h'
+        : (sc.hoursPerDay !== 24 ? ' · ' + fmtShort(sc.hoursPerDay) + ' h/Tag' : '') +
+          (dayCount(sc) < 7 ? ' · ' + fmtDays(sc.days) : '')));
 
     const subs = sc.nodes.reduce((s, n) => s + n.children.length, 0);
     set('sumEditor', sc.nodes.length + (sc.nodes.length === 1 ? ' Thema' : ' Themen') +
@@ -233,6 +248,23 @@ function initScenarioBar() {
     });
     hpd.addEventListener('focusout', () => renderScenarioBar());
 
+    document.getElementById('scenarioMode').addEventListener('change', e => {
+        setScenarioMode(activeScenario(), e.target.value);
+        renderScenarioBar();
+        onChange('hard');
+    });
+
+    const totalInput = document.getElementById('totalHours');
+    totalInput.addEventListener('input', e => {
+        const v = parseHours(e.target.value);
+        const ok = v != null && v > 0 && v <= MAX_TOTAL_HOURS;
+        e.target.classList.toggle('invalid', !ok);
+        if (!ok) return;
+        activeScenario().totalHours = v;
+        onChange('soft');
+    });
+    totalInput.addEventListener('focusout', () => renderScenarioBar());
+
     const dayChips = document.getElementById('scenarioDays');
     DAY_SHORT.forEach((short, d) => {
         const chip = el('button', 'day-chip', short);
@@ -263,7 +295,9 @@ function initScenarioBar() {
         const copy = {
             id: uid(),
             name: uniqueScenarioName((src.name.trim() || 'Szenario') + ' (Kopie)'),
+            mode: src.mode,
             hoursPerDay: src.hoursPerDay,
+            totalHours: src.totalHours,
             days: src.days.slice(),
             nodes: cloneNodesWithNewIds(src.nodes)
         };
