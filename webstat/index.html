@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Web Statt (Website-Status): findet mit einem Klick heraus, warum eine Website oder ein Server nicht erreichbar ist – DNS, Domain, eigene Verbindung, Ping, Port und Zertifikat, auch von außen.">
+    <title>Web Statt</title>
+    <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../assets/css/reset.css">
+    <link rel="stylesheet" href="../assets/css/theme.css">
+    <style>
+        :root {
+            --container-bg: var(--theme-surface);
+            --muted-bg: var(--theme-surface-muted);
+            --text-color: var(--theme-text);
+            --text-muted: var(--theme-text-muted);
+            --primary: var(--theme-accent);
+            --primary-strong: var(--theme-accent-strong);
+            --primary-light: var(--theme-accent-soft);
+            --ok: var(--theme-success);
+            --ok-light: var(--theme-success-soft);
+            --warn: var(--theme-warning);
+            --warn-light: var(--theme-warning-soft);
+            --warn-text: var(--theme-warning-text);
+            --bad: var(--theme-danger);
+            --bad-light: var(--theme-danger-soft);
+            --border-color: var(--theme-border);
+        }
+
+        button, input, select { font-family: inherit; }
+
+        body {
+            padding: calc(var(--theme-nav-height) + 30px) 15px 60px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container { width: 100%; max-width: 880px; }
+
+        .app-header { text-align: center; margin-bottom: 22px; }
+        .app-header h1 { font-size: 28px; font-weight: 800; letter-spacing: 0.3px; }
+        .app-header p { color: var(--text-muted); font-size: 13.5px; margin-top: 6px; }
+
+        .panel {
+            background: var(--container-bg);
+            border: 1px solid var(--border-color);
+            border-radius: var(--theme-radius-lg);
+            box-shadow: var(--theme-shadow-sm);
+            padding: 20px 22px;
+            margin-bottom: 16px;
+        }
+
+        h2 {
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+        }
+
+        .muted { color: var(--text-muted); }
+        .small { font-size: 12.5px; }
+        [hidden] { display: none !important; }
+
+        /* ── Eingabe ── */
+        .target-form { display: flex; gap: 10px; flex-wrap: wrap; }
+
+        .target-input {
+            flex: 1 1 300px;
+            min-width: 0;
+            padding: 12px 14px;
+            font-size: 16px;
+            border: 2px solid var(--border-color);
+            border-radius: 10px;
+            background: var(--container-bg);
+            color: var(--text-color);
+            outline: none;
+        }
+
+        .target-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+
+        .btn {
+            border: 1px solid var(--border-color);
+            background: var(--container-bg);
+            color: var(--text-color);
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .btn:hover { border-color: var(--primary); color: var(--primary); }
+        .btn:disabled { opacity: 0.5; cursor: default; }
+
+        .btn-primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+            padding: 12px 24px;
+            font-size: 15px;
+        }
+
+        .btn-primary:hover { background: var(--primary-strong); color: #fff; }
+
+        .recent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+        .recent:empty { display: none; }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--muted-bg);
+            border-radius: 999px;
+            padding: 4px 6px 4px 12px;
+            font-size: 12.5px;
+        }
+
+        .chip button {
+            border: none;
+            background: none;
+            color: inherit;
+            cursor: pointer;
+            font: inherit;
+            padding: 0;
+        }
+
+        .chip .chip-go { font-weight: 600; }
+        .chip .chip-go:hover { color: var(--primary); }
+        .chip .chip-del { color: var(--text-muted); padding: 0 4px; font-size: 14px; line-height: 1; }
+        .chip .chip-del:hover { color: var(--bad); }
+
+        .options { margin-top: 14px; font-size: 13px; }
+        .options summary { cursor: pointer; font-weight: 700; color: var(--text-muted); }
+        .options-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .opt { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+        .opt input { margin-top: 3px; accent-color: var(--primary); }
+        .opt small { display: block; color: var(--text-muted); }
+
+        /* ── Diagnose ── */
+        .verdict { border-left: 5px solid var(--border-color); }
+        .verdict.lvl-ok { border-left-color: var(--ok); }
+        .verdict.lvl-warn { border-left-color: var(--warn); }
+        .verdict.lvl-bad { border-left-color: var(--bad); }
+        .verdict.lvl-run { border-left-color: var(--primary); }
+
+        .verdict-head { display: flex; gap: 14px; align-items: center; }
+        .verdict-icon {
+            flex: none;
+            width: 46px; height: 46px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 22px; font-weight: 800; color: #fff;
+            background: var(--text-muted);
+        }
+        .lvl-ok .verdict-icon { background: var(--ok); }
+        .lvl-warn .verdict-icon { background: var(--warn); }
+        .lvl-bad .verdict-icon { background: var(--bad); }
+        .lvl-run .verdict-icon { background: var(--primary); animation: ws-pulse 1s ease-in-out infinite alternate; }
+
+        @keyframes ws-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+
+        .verdict-title { font-size: 19px; font-weight: 800; color: var(--theme-text-strong); }
+        .verdict-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
+
+        .findings { list-style: none; margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+        .finding {
+            border-radius: 10px;
+            padding: 11px 14px;
+            background: var(--muted-bg);
+            border: 1px solid var(--border-color);
+            font-size: 13.5px;
+        }
+        .finding.lvl-bad { background: var(--bad-light); border-color: var(--bad); }
+        .finding.lvl-warn { background: var(--warn-light); border-color: var(--warn); }
+        .finding.lvl-ok { background: var(--ok-light); border-color: var(--ok); }
+        .finding-title { font-weight: 800; }
+        .finding p { margin-top: 4px; }
+        .finding .todo { margin-top: 6px; padding-left: 18px; }
+        .finding .todo li { margin-top: 2px; }
+
+        /* ── Einzelne Prüfungen ── */
+        .checks { list-style: none; display: flex; flex-direction: column; }
+        .check { border-top: 1px solid var(--border-color); padding: 10px 0; }
+        .check:first-child { border-top: none; }
+        .check-row { display: flex; gap: 12px; align-items: flex-start; }
+        .st {
+            flex: none;
+            width: 24px; height: 24px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; font-weight: 800; color: #fff;
+            background: var(--theme-gray-300);
+            margin-top: 1px;
+        }
+        .st-ok { background: var(--ok); }
+        .st-warn { background: var(--warn); }
+        .st-bad { background: var(--bad); }
+        .st-info { background: var(--primary); }
+        .st-skip { background: var(--theme-gray-300); color: var(--text-muted); }
+        .st-run { background: var(--primary); animation: ws-pulse 0.7s ease-in-out infinite alternate; }
+        .check-main { flex: 1; min-width: 0; }
+        .check-title { font-weight: 700; font-size: 14px; }
+        .check-service { font-weight: 400; font-size: 11.5px; color: var(--text-muted); margin-left: 6px; }
+        .check-summary { font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+        .check details { margin-top: 6px; font-size: 12.5px; }
+        .check summary { cursor: pointer; color: var(--text-muted); }
+
+        .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin-top: 6px; }
+        .kv dt { color: var(--text-muted); }
+        .kv dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+        table.probes { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
+        table.probes th, table.probes td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+        table.probes th { color: var(--text-muted); font-weight: 600; }
+        .mono { font-family: var(--theme-font-mono); font-size: 12px; }
+        pre.raw { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--muted-bg); border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: 11.5px; max-height: 260px; overflow: auto; }
+        .ok-text { color: var(--ok); font-weight: 700; }
+        .warn-text { color: var(--warn-text); font-weight: 700; }
+        .bad-text { color: var(--bad); font-weight: 700; }
+
+        /* ── Beobachten ── */
+        .watch-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13.5px; }
+        .watch-bar select {
+            padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);
+            background: var(--container-bg); color: var(--text-color); font-size: 13.5px;
+        }
+        .watch-table-wrap { overflow-x: auto; margin-top: 12px; }
+        table.watch { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        table.watch th, table.watch td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+        table.watch th { color: var(--text-muted); font-weight: 600; }
+        table.watch tr.changed td { background: var(--warn-light); }
+
+        .links { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; font-size: 13.5px; }
+        .links a { font-weight: 700; }
+        .links small { display: block; color: var(--text-muted); font-size: 12px; }
+
+        .footer-note { font-size: 12px; color: var(--text-muted); margin-top: 6px; text-align: center; }
+
+        @media (max-width: 560px) {
+            .panel { padding: 16px 14px; }
+            .btn-primary { width: 100%; }
+            .kv { grid-template-columns: minmax(0, 1fr); }
+            .kv dd { margin-bottom: 4px; }
+        }
+    </style>
+</head>
+<body>
+<script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <header class="app-header">
+        <h1>Web Statt</h1>
+        <p>Website-Status: Ist die Seite oder der Server erreichbar – und wenn nicht, woran liegt es?</p>
+    </header>
+
+    <section class="panel">
+        <form id="form" class="target-form" autocomplete="off">
+            <input id="target" class="target-input" type="text" inputmode="url" spellcheck="false" autocapitalize="off"
+                   placeholder="z. B. example.com, https://example.com:8443/pfad oder 203.0.113.5" aria-label="Adresse">
+            <button id="runBtn" class="btn btn-primary" type="submit">Prüfen</button>
+        </form>
+        <div id="recent" class="recent" aria-label="Zuletzt geprüft"></div>
+        <details class="options" id="options">
+            <summary>Einstellungen &amp; was wohin geht</summary>
+            <div class="options-body">
+                <p class="small muted">Alles läuft im Browser. Für die Prüfungen geht die Adresse an diese kostenlosen Dienste – sonst nichts, und nichts wird bei uns gespeichert. Die zuletzt geprüften Adressen merkt sich nur dieser Browser.</p>
+                <label class="opt"><input type="checkbox" checked disabled> <span>DNS bei zwei Anbietern abfragen<small>dns.google und cloudflare-dns.com – Pflicht, ohne geht es nicht.</small></span></label>
+                <label class="opt"><input type="checkbox" checked disabled> <span>Eigene Verbindung und öffentliche IP<small>api.ipify.org – erfährt nur deine eigene IP, nicht die geprüfte Adresse.</small></span></label>
+                <label class="opt"><input type="checkbox" id="optOutside" checked> <span>Von außen testen<small>api.globalping.io – Messpunkte in Deutschland, Europa und Nordamerika pingen die Adresse, prüfen den Port und rufen die Seite auf. Das zeigt, ob es an deinem Netz liegt oder am Server. Etwa 9–12 der 250 freien Tests pro Stunde.</small></span></label>
+                <label class="opt"><input type="checkbox" id="optIpInfo" checked> <span>Infos zur IP-Adresse<small>ipinfo.io – Anbieter, Ort und Rückwärts-DNS der gefundenen IP.</small></span></label>
+                <label class="opt"><input type="checkbox" id="optRdap" checked> <span>Domain-Registrierung<small>rdap.org – ob die Domain registriert und nicht abgelaufen ist (für .de gibt es dort keine Daten).</small></span></label>
+            </div>
+        </details>
+    </section>
+
+    <section id="verdict" class="panel verdict" hidden aria-live="polite">
+        <div class="verdict-head">
+            <div class="verdict-icon" id="verdictIcon" aria-hidden="true">…</div>
+            <div>
+                <div class="verdict-title" id="verdictTitle"></div>
+                <div class="verdict-sub" id="verdictSub"></div>
+            </div>
+        </div>
+        <ul class="findings" id="findings"></ul>
+    </section>
+
+    <section id="checksPanel" class="panel" hidden>
+        <h2>Prüfungen im Einzelnen</h2>
+        <ol id="checks" class="checks"></ol>
+    </section>
+
+    <section id="watchPanel" class="panel" hidden>
+        <h2>Beobachten</h2>
+        <p class="small muted" style="margin-bottom:10px">Für Aussetzer, die nur manchmal auftreten: prüft in festen Abständen DNS, die eigene IP und die Erreichbarkeit aus dem Browser, solange diese Seite offen ist. Änderungen werden markiert – so sieht man, ob etwa die Adresse wechselt und der Name erst später nachzieht.</p>
+        <div class="watch-bar">
+            <label for="watchEvery">Alle</label>
+            <select id="watchEvery">
+                <option value="1">1 Minute</option>
+                <option value="2">2 Minuten</option>
+                <option value="5" selected>5 Minuten</option>
+                <option value="15">15 Minuten</option>
+                <option value="30">30 Minuten</option>
+            </select>
+            <button id="watchBtn" class="btn" type="button">Beobachten starten</button>
+            <button id="watchCopy" class="btn" type="button" disabled>Als CSV kopieren</button>
+            <span id="watchStatus" class="small muted"></span>
+        </div>
+        <div class="watch-table-wrap">
+            <table class="watch" id="watchTable" hidden>
+                <thead><tr><th>Zeit</th><th>DNS (Google)</th><th>DNS (Cloudflare)</th><th>Deine IP</th><th>Aus dem Browser</th></tr></thead>
+                <tbody id="watchBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="linksPanel" class="panel" hidden>
+        <h2>Weiter prüfen mit anderen Diensten</h2>
+        <ul id="links" class="links"></ul>
+    </section>
+
+    <section class="panel">
+        <h2>Was die Seite prüft</h2>
+        <ol class="small" style="padding-left:18px; display:flex; flex-direction:column; gap:4px">
+            <li><b>Deine Verbindung:</b> Bist du online, welche öffentliche IPv4/IPv6 hast du?</li>
+            <li><b>Domain:</b> Ist sie registriert, abgelaufen oder gesperrt?</li>
+            <li><b>DNS:</b> Auf welche IP zeigt der Name – bei zwei Anbietern verglichen, mit TTL, CNAME und DNSSEC. Fällt auf, wenn er auf eine interne Adresse oder auf deine eigene IP zeigt.</li>
+            <li><b>Aus dem Browser:</b> Kommt eine HTTPS-Verbindung zustande? Eine schnelle Ablehnung heißt „da antwortet etwas“, eine Zeitüberschreitung „nichts kommt an“.</li>
+            <li><b>Von außen:</b> Ping, Port (TCP) und Seitenaufruf mit Zertifikat von fremden Messpunkten – unabhängig von deinem Netz.</li>
+            <li><b>Diagnose:</b> Aus allem zusammen die wahrscheinlichste Ursache und was dagegen hilft.</li>
+        </ol>
+        <p class="small muted" style="margin-top:10px">Grenzen: Ein Browser kann selbst weder pingen noch beliebige Ports öffnen; unverschlüsselte http-Adressen lassen sich von dieser (https-)Seite aus nicht direkt aufrufen. Dafür sind die Tests von außen da. Lesezeichen mit <span class="mono">?ziel=adresse</span> starten die Prüfung direkt.</p>
+    </section>
+
+    <p class="footer-note">Version 1.0</p>
+</div>
+
+<script>
+'use strict';
+
+/* ── Hilfen ─────────────────────────────────────────────────────────── */
+
+const STORE_KEY = 'klmpfh-webstat';
+const $ = id => document.getElementById(id);
+
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function fmtMs(ms) { return ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' s'; }
+
+function fmtTtl(s) {
+    if (s == null) return '–';
+    if (s < 120) return s + ' s';
+    if (s < 7200) return Math.round(s / 60) + ' min';
+    if (s < 172800) return Math.round(s / 3600) + ' h';
+    return Math.round(s / 86400) + ' Tage';
+}
+
+function fmtDate(d) { return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+function fmtTime(d) { return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** fetch mit Zeitlimit; liefert { ok, status, data, error, ms, headers } statt zu werfen. */
+async function getJson(url, o) {
+    o = o || {};
+    const t0 = performance.now();
+    try {
+        const res = await fetch(url, {
+            method: o.method || 'GET',
+            headers: o.headers,
+            body: o.body,
+            cache: 'no-store',
+            signal: AbortSignal.timeout(o.timeout || 10000)
+        });
+        let data = null;
+        try { data = await res.json(); } catch (e) { /* kein JSON */ }
+        return { ok: res.ok, status: res.status, data, ms: performance.now() - t0, headers: res.headers };
+    } catch (e) {
+        return { ok: false, status: 0, error: e.name === 'TimeoutError' ? 'Zeitüberschreitung' : (e.message || String(e)), timeout: e.name === 'TimeoutError', ms: performance.now() - t0 };
+    }
+}
+
+/* ── Eingabe verstehen ──────────────────────────────────────────────── */
+
+/** "example.com", "example.com:8443", "https://example.com/pfad", "[2001:db8::1]:80", "203.0.113.5" →
+ *  { host, port, scheme ('https' | 'http' | null), path, ipVersion (0 | 4 | 6), label } oder { error } */
+function parseTarget(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return { error: 'Bitte eine Adresse eingeben.' };
+    let scheme = null;
+    const m = s.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+    if (m) {
+        scheme = m[1].toLowerCase();
+        if (scheme !== 'http' && scheme !== 'https') return { error: 'Nur http:// und https:// werden unterstützt.' };
+    } else {
+        // Nackte IPv6-Adresse ohne Klammern
+        if ((s.match(/:/g) || []).length >= 2 && !s.startsWith('[') && /^[0-9a-f:.]+$/i.test(s)) s = '[' + s + ']';
+        s = 'https://' + s;
+    }
+    let url;
+    try { url = new URL(s); } catch (e) { return { error: 'Das sieht nicht nach einer Adresse aus.' }; }
+    let host = url.hostname.replace(/\.$/, '').toLowerCase();
+    let ipVersion = 0;
+    if (host.startsWith('[')) { host = host.slice(1, -1); ipVersion = 6; }
+    else if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) ipVersion = 4;
+    if (!host) return { error: 'In der Adresse fehlt der Name.' };
+    if (!ipVersion && !host.includes('.') && host !== 'localhost') return { error: 'Bitte den vollständigen Namen angeben, z. B. „server.example.com“.' };
+    const port = url.port ? Number(url.port) : (scheme === 'http' ? 80 : 443);
+    const path = url.pathname + url.search;
+    return {
+        host, port, scheme, path: path || '/', ipVersion,
+        explicitPort: !!url.port,
+        label: (scheme ? scheme + '://' : '') + (ipVersion === 6 ? '[' + host + ']' : host) + (url.port ? ':' + url.port : '') + (path !== '/' ? path : '')
+    };
+}
+
+/** Wofür der Port meist steht, für die Texte. */
+function portName(p) {
+    return { 80: 'HTTP', 443: 'HTTPS', 8080: 'HTTP (alternativ)', 8443: 'HTTPS (alternativ)', 22: 'SSH', 21: 'FTP', 25: 'SMTP', 3389: 'Remotedesktop', 32400: 'Plex', 8123: 'Home Assistant', 51820: 'WireGuard (UDP)' }[p] || '';
+}
+
+/* ── IP-Adressen einordnen ──────────────────────────────────────────── */
+
+function v4ToInt(ip) { return ip.split('.').reduce((n, x) => n * 256 + Number(x), 0); }
+/** Liegt ip im Netz base/bits? */
+function inV4(ip, base, bits) {
+    const size = 2 ** (32 - bits);
+    return Math.floor(v4ToInt(ip) / size) === Math.floor(v4ToInt(base) / size);
+}
+
+/** 'public' oder eine Art besonderer Adresse mit Erklärung. */
+function classifyIp(ip) {
+    if (!ip) return { kind: 'unknown' };
+    if (ip.includes(':')) {
+        const x = ip.toLowerCase();
+        if (x === '::1') return { kind: 'loopback', text: 'Loopback (das eigene Gerät)' };
+        if (x === '::') return { kind: 'special', text: 'unbestimmte Adresse' };
+        if (/^::ffff:\d+\.\d+\.\d+\.\d+$/.test(x)) return classifyIp(x.split(':').pop());
+        if (/^f[cd]/.test(x)) return { kind: 'private', text: 'private IPv6 (ULA, nur im eigenen Netz gültig)' };
+        if (/^fe[89ab]/.test(x)) return { kind: 'private', text: 'Link-lokale IPv6 (nur im selben Netzsegment)' };
+        if (/^2001:0?db8:/.test(x)) return { kind: 'special', text: 'Dokumentations-Adresse (gibt es nicht wirklich)' };
+        if (/^ff/.test(x)) return { kind: 'special', text: 'Multicast' };
+        return { kind: 'public' };
+    }
+    const rules = [
+        ['10.0.0.0', 8, 'private', 'privates Netz (10.x.x.x), nur im eigenen Netz gültig'],
+        ['172.16.0.0', 12, 'private', 'privates Netz (172.16–31.x.x), nur im eigenen Netz gültig'],
+        ['192.168.0.0', 16, 'private', 'privates Netz (192.168.x.x), nur im eigenen Netz gültig'],
+        ['100.64.0.0', 10, 'cgnat', 'Provider-NAT (CGNAT, 100.64.0.0/10) – Adresse des Anbieters, nicht von außen erreichbar'],
+        ['127.0.0.0', 8, 'loopback', 'Loopback (das eigene Gerät)'],
+        ['169.254.0.0', 16, 'private', 'Link-lokal (Gerät hat keine Adresse per DHCP bekommen)'],
+        ['0.0.0.0', 8, 'special', 'ungültige Adresse'],
+        ['192.0.2.0', 24, 'special', 'Dokumentations-Adresse'],
+        ['198.51.100.0', 24, 'special', 'Dokumentations-Adresse'],
+        ['203.0.113.0', 24, 'special', 'Dokumentations-Adresse'],
+        ['224.0.0.0', 4, 'special', 'Multicast'],
+        ['240.0.0.0', 4, 'special', 'reserviert']
+    ];
+    for (const r of rules) if (inV4(ip, r[0], r[1])) return { kind: r[2], text: r[3] };
+    return { kind: 'public' };
+}
+
+/* ── Prüfungen: Anzeige ─────────────────────────────────────────────── */
+
+const ICON = { wait: '', run: '…', ok: '✓', warn: '!', bad: '✕', info: 'i', skip: '–' };
+
+function makeCheck(title, service) {
+    const li = document.createElement('li');
+    li.className = 'check';
+    li.innerHTML = '<div class="check-row"><span class="st"></span><div class="check-main">' +
+        '<div class="check-title">' + esc(title) + (service ? '<span class="check-service">' + esc(service) + '</span>' : '') + '</div>' +
+        '<div class="check-summary"></div><div class="check-details"></div></div></div>';
+    $('checks').appendChild(li);
+    const st = li.querySelector('.st'), sum = li.querySelector('.check-summary'), det = li.querySelector('.check-details');
+    const c = {
+        status: 'wait',
+        set(status, summary, detailsHtml) {
+            c.status = status;
+            st.className = 'st st-' + status;
+            st.textContent = ICON[status];
+            st.title = { ok: 'in Ordnung', warn: 'auffällig', bad: 'Problem', info: 'Hinweis', skip: 'übersprungen', run: 'läuft …' }[status] || '';
+            if (summary != null) sum.innerHTML = summary;
+            if (detailsHtml != null) det.innerHTML = detailsHtml ? '<details><summary>Details</summary>' + detailsHtml + '</details>' : '';
+        }
+    };
+    c.set('run', 'läuft …');
+    return c;
+}
+
+function kv(pairs) {
+    return '<dl class="kv">' + pairs.filter(p => p && p[1] != null && p[1] !== '').map(p => '<dt>' + esc(p[0]) + '</dt><dd>' + p[1] + '</dd>').join('') + '</dl>';
+}
+
+/* ── Einzelne Prüfungen: Daten ──────────────────────────────────────── */
+
+/** Eigene Verbindung: online? Öffentliche IPv4/IPv6 über ipify. */
+async function checkOwn() {
+    const [v4, v6, dnsProbe] = await Promise.all([
+        getJson('https://api.ipify.org?format=json', { timeout: 8000 }),
+        getJson('https://api6.ipify.org?format=json', { timeout: 6000 }),
+        getJson('https://dns.google/resolve?name=example.com&type=A', { timeout: 8000 })
+    ]);
+    const ip4 = v4.ok && v4.data ? v4.data.ip : null;
+    const ip6 = v6.ok && v6.data && String(v6.data.ip).includes(':') ? v6.data.ip : null;
+    return { online: !!(ip4 || ip6 || dnsProbe.ok), browserOnline: navigator.onLine, ip4, ip6 };
+}
+
+const DOH = {
+    google: (name, type, cd) => getJson('https://dns.google/resolve?name=' + encodeURIComponent(name) + '&type=' + type + (cd ? '&cd=1' : ''), { timeout: 8000 }),
+    cloudflare: (name, type, cd) => getJson('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(name) + '&type=' + type + (cd ? '&cd=1' : ''),
+        { timeout: 8000, headers: { accept: 'application/dns-json' } })
+};
+const RCODE = { 0: 'NOERROR', 1: 'FORMERR', 2: 'SERVFAIL', 3: 'NXDOMAIN', 4: 'NOTIMP', 5: 'REFUSED' };
+
+/** Eine DNS-Frage bei einem Anbieter, bei SERVFAIL nochmal ohne DNSSEC-Prüfung (cd=1). */
+async function dnsAsk(provider, name, type) {
+    const r = await DOH[provider](name, type, false);
+    if (!r.ok || !r.data) return { error: r.error || ('HTTP ' + r.status) };
+    const d = r.data;
+    const answers = d.Answer || [];
+    const code = type === 'A' ? 1 : 28;
+    const out = {
+        rcode: d.Status,
+        ad: !!d.AD,
+        ips: answers.filter(a => a.type === code).map(a => a.data),
+        cname: answers.filter(a => a.type === 5).map(a => a.data.replace(/\.$/, '')),
+        ttl: answers.filter(a => a.type === code).reduce((m, a) => Math.min(m, a.TTL), Infinity),
+        comment: d.Comment || '',
+        ms: r.ms
+    };
+    if (!isFinite(out.ttl)) out.ttl = null;
+    if (d.Status === 2) {
+        const again = await DOH[provider](name, type, true);
+        if (again.ok && again.data && again.data.Status === 0) out.dnssecBroken = true;
+    }
+    return out;
+}
+
+async function checkDns(name) {
+    const [gA, cA, gAAAA, cAAAA] = await Promise.all([
+        dnsAsk('google', name, 'A'), dnsAsk('cloudflare', name, 'A'),
+        dnsAsk('google', name, 'AAAA'), dnsAsk('cloudflare', name, 'AAAA')
+    ]);
+    const uniq = list => [...new Set(list)];
+    const a = uniq([].concat(gA.ips || [], cA.ips || []));
+    const aaaa = uniq([].concat(gAAAA.ips || [], cAAAA.ips || []));
+    const same = (x, y) => x && y && x.ips && y.ips && x.ips.slice().sort().join() === y.ips.slice().sort().join();
+    const rcodes = [gA, cA].filter(x => !x.error).map(x => x.rcode);
+    return {
+        name,
+        google: { A: gA, AAAA: gAAAA },
+        cloudflare: { A: cA, AAAA: cAAAA },
+        a, aaaa,
+        cname: uniq([].concat(gA.cname || [], cA.cname || [])),
+        nx: rcodes.length > 0 && rcodes.every(c => c === 3),
+        servfail: rcodes.length > 0 && rcodes.every(c => c === 2),
+        dnssecBroken: !!(gA.dnssecBroken || cA.dnssecBroken),
+        dnssec: !!(gA.ad || cA.ad),
+        mismatch: !gA.error && !cA.error && gA.rcode === 0 && cA.rcode === 0 && !same(gA, cA),
+        mismatch6: !gAAAA.error && !cAAAA.error && gAAAA.rcode === 0 && cAAAA.rcode === 0 && !same(gAAAA, cAAAA),
+        failed: !!(gA.error && cA.error),
+        ttl: [gA.ttl, cA.ttl].filter(x => x != null).reduce((m, x) => Math.max(m, x), null)
+    };
+}
+
+// Zweistufige Endungen, unter denen Domains vergeben werden (Auswahl), für die Registrierungs-Abfrage
+const TWO_LEVEL = ['co.uk', 'org.uk', 'me.uk', 'ac.uk', 'com.au', 'net.au', 'org.au', 'co.at', 'or.at', 'co.nz', 'co.jp', 'com.br', 'com.tr', 'co.za', 'com.cn', 'com.mx', 'co.in', 'com.es', 'com.pl'];
+
+function registrableDomain(host) {
+    const parts = host.split('.');
+    if (parts.length <= 2) return host;
+    const last2 = parts.slice(-2).join('.');
+    return TWO_LEVEL.includes(last2) ? parts.slice(-3).join('.') : last2;
+}
+
+async function checkRdap(domain) {
+    const r = await getJson('https://rdap.org/domain/' + encodeURIComponent(domain), { timeout: 12000 });
+    if (r.status === 404) return { domain, notFound: true };
+    if (!r.ok || !r.data) return { domain, error: r.error || ('HTTP ' + r.status) };
+    const d = r.data;
+    const ev = name => (d.events || []).find(e => e.eventAction === name);
+    const expiration = ev('expiration') ? new Date(ev('expiration').eventDate) : null;
+    const registration = ev('registration') ? new Date(ev('registration').eventDate) : null;
+    const statuses = (d.status || []).map(s => String(s).toLowerCase());
+    const blocking = statuses.filter(s => /hold|redemption|pending delete|inactive/.test(s));
+    const ns = (d.nameservers || []).map(n => (n.ldhName || '').toLowerCase()).filter(Boolean);
+    const registrar = ((d.entities || []).find(e => (e.roles || []).includes('registrar')) || {});
+    const regName = registrar.vcardArray && registrar.vcardArray[1] ? (registrar.vcardArray[1].find(x => x[0] === 'fn') || [])[3] : null;
+    return { domain, expiration, registration, statuses, blocking, ns, registrar: regName, expired: expiration && expiration < new Date() };
+}
+
+async function checkIpInfo(ip) {
+    const r = await getJson('https://ipinfo.io/' + encodeURIComponent(ip) + '/json', { timeout: 8000 });
+    if (!r.ok || !r.data) return { ip, error: r.error || ('HTTP ' + r.status) };
+    return Object.assign({ ip }, r.data);
+}
+
+// Ports, die Chrome & Co. aus Sicherheitsgründen gar nicht erst anfragen (ERR_UNSAFE_PORT)
+const BLOCKED_PORTS = [1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080];
+
+/** Verbindung aus dem Browser. no-cors: Inhalt bleibt unsichtbar, aber ob überhaupt eine Antwort kam, sieht man. */
+async function checkBrowser(t, timeout) {
+    if (BLOCKED_PORTS.includes(t.port)) return { kind: 'blockedPort' };
+    const pageSecure = location.protocol === 'https:';
+    const scheme = t.scheme || 'https';
+    if (scheme === 'http' && pageSecure) return { kind: 'mixed' };
+    const hostPart = t.ipVersion === 6 ? '[' + t.host + ']' : t.host;
+    const defaultPort = scheme === 'http' ? 80 : 443;
+    const url = scheme + '://' + hostPart + (t.port !== defaultPort ? ':' + t.port : '') + (t.path || '/');
+    const t0 = performance.now();
+    try {
+        await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(timeout || 10000) });
+        return { kind: 'ok', ms: performance.now() - t0, url };
+    } catch (e) {
+        const ms = performance.now() - t0;
+        if (e.name === 'TimeoutError' || e.name === 'AbortError') return { kind: 'timeout', ms, url };
+        return { kind: 'error', ms, url, message: e.message };
+    }
+}
+
+/* ── Von außen: Globalping ──────────────────────────────────────────── */
+
+const GP_URL = 'https://api.globalping.io/v1/measurements';
+const GP_LOCATIONS = [{ magic: 'Germany', limit: 1 }, { magic: 'Europe', limit: 1 }, { magic: 'North America', limit: 1 }];
+let gpRemaining = null;
+
+/** Startet eine Messung und wartet auf das Ergebnis. → { results } oder { error } */
+async function globalping(body, maxWait) {
+    const start = await getJson(GP_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), timeout: 15000 });
+    if (start.headers && start.headers.get('x-ratelimit-remaining') != null) gpRemaining = Number(start.headers.get('x-ratelimit-remaining'));
+    if (start.status === 429) return { error: 'Für diese Stunde sind die freien Tests von außen aufgebraucht. Später nochmal versuchen.' };
+    if (!start.ok || !start.data || !start.data.id) {
+        const msg = start.data && start.data.error ? (Object.values(start.data.error.params || {})[0] || start.data.error.message) : (start.error || 'HTTP ' + start.status);
+        return { error: 'Globalping: ' + msg };
+    }
+    const until = Date.now() + (maxWait || 40000);
+    let last = null;
+    while (Date.now() < until) {
+        await sleep(800);
+        const r = await getJson(GP_URL + '/' + start.data.id, { timeout: 10000 });
+        if (r.ok && r.data) {
+            last = r.data;
+            if (r.data.status === 'finished') break;
+        }
+    }
+    if (!last) return { error: 'Globalping hat kein Ergebnis geliefert.' };
+    return { results: last.results || [], partial: last.status !== 'finished' };
+}
+
+function probeName(p) {
+    return [p.city, p.country].filter(Boolean).join(', ') + (p.network ? ' · ' + p.network : '');
+}
+
+/** Ping (ICMP) oder TCP-Ping auf einen Port; zusammengefasst je Messpunkt. */
+async function extPing(t, o) {
+    const opts = { packets: 3 };
+    if (o.tcp) { opts.protocol = 'TCP'; opts.port = t.port; }
+    if (!t.ipVersion) opts.ipVersion = o.v6 || t.only6 ? 6 : 4;
+    const r = await globalping({ type: 'ping', target: t.host, locations: GP_LOCATIONS, measurementOptions: opts }, 45000);
+    if (r.error) return { error: r.error };
+    const probes = r.results.map(x => {
+        const res = x.result || {};
+        const raw = res.rawOutput || '';
+        const stats = res.stats || {};
+        return {
+            where: probeName(x.probe || {}),
+            status: res.status,
+            ok: (stats.rcv || 0) > 0,
+            loss: stats.loss,
+            avg: stats.avg,
+            address: res.resolvedAddress,
+            refused: /refused|reset|RST/i.test(raw),
+            noResolve: /unknown host|name or service not known|could not resolve|ENOTFOUND|NXDOMAIN/i.test(raw) || (res.status === 'failed' && !res.resolvedAddress),
+            raw
+        };
+    });
+    return { probes, ok: probes.filter(p => p.ok).length, total: probes.length, refused: probes.some(p => !p.ok && p.refused), partial: r.partial };
+}
+
+/** HTTP(S)-Aufruf von außen, mit Statuscode und Zertifikat. */
+async function extHttp(t) {
+    const scheme = t.scheme || (t.port === 80 || t.port === 8080 ? 'http' : 'https');
+    const opts = { protocol: scheme === 'http' ? 'HTTP' : 'HTTPS', port: t.port, request: { method: 'GET', path: (t.path || '/').split('?')[0] || '/', query: (t.path || '').split('?')[1] || undefined } };
+    if (!t.ipVersion) opts.ipVersion = t.only6 ? 6 : 4;
+    const r = await globalping({ type: 'http', target: t.host, locations: GP_LOCATIONS, measurementOptions: opts }, 45000);
+    if (r.error) return { error: r.error, scheme };
+    const probes = r.results.map(x => {
+        const res = x.result || {};
+        return {
+            where: probeName(x.probe || {}),
+            status: res.status,
+            code: res.statusCode || null,
+            codeName: res.statusCodeName || '',
+            server: res.headers && res.headers.server,
+            location: res.headers && res.headers.location,
+            tls: res.tls || null,
+            total: res.timings && res.timings.total,
+            address: res.resolvedAddress,
+            raw: res.rawOutput || ''
+        };
+    });
+    return { scheme, probes, answered: probes.filter(p => p.code).length, total: probes.length, partial: r.partial };
+}
+
+/** Fehlertext von Node/undici (Globalping) auf Deutsch. */
+function explainNetError(raw) {
+    const s = String(raw || '');
+    const rules = [
+        [/certificate has expired|CERT_HAS_EXPIRED/i, 'Zertifikat abgelaufen'],
+        [/self[- ]signed/i, 'selbst signiertes Zertifikat (Browser vertrauen ihm nicht)'],
+        [/altnames|hostname\/ip does not match|ERR_TLS_CERT_ALTNAME/i, 'Zertifikat gilt nicht für diesen Namen'],
+        [/unable to verify|UNABLE_TO_GET_ISSUER|unable to get local issuer/i, 'Zertifikatskette unvollständig'],
+        [/wrong version number|EPROTO|packet length too long|ssl3_get_record/i, 'kein HTTPS auf diesem Port (dort läuft wohl unverschlüsseltes HTTP oder etwas anderes)'],
+        [/ECONNREFUSED|refused/i, 'Verbindung abgelehnt – auf dem Port läuft nichts'],
+        [/ETIMEDOUT|timed? ?out|timeout/i, 'Zeitüberschreitung – keine Antwort'],
+        [/ECONNRESET|socket hang up|reset/i, 'Verbindung abgebrochen'],
+        [/ENOTFOUND|EAI_AGAIN|getaddrinfo/i, 'Name ließ sich nicht auflösen'],
+        [/EHOSTUNREACH|ENETUNREACH|unreachable/i, 'Ziel nicht erreichbar (kein Weg dorthin)']
+    ];
+    const hit = rules.find(r => r[0].test(s));
+    return hit ? hit[1] : (s.split('\n')[0].slice(0, 160) || 'unbekannter Fehler');
+}
+
+/* ── Ablauf ─────────────────────────────────────────────────────────── */
+
+let runId = 0;
+let lastTarget = null;
+
+async function run(input) {
+    const t = parseTarget(input);
+    const my = ++runId;
+    $('checks').innerHTML = '';
+    $('findings').innerHTML = '';
+    $('verdict').hidden = false;
+    if (t.error) {
+        setVerdict('bad', t.error, '');
+        $('checksPanel').hidden = true;
+        return;
+    }
+    lastTarget = t;
+    remember(t.label);
+    history.replaceState(null, '', '?ziel=' + encodeURIComponent(t.label));
+    $('checksPanel').hidden = false;
+    $('watchPanel').hidden = false;
+    renderLinks(t);
+    setVerdict('run', 'Prüfe ' + t.label + ' …', 'Das dauert mit den Tests von außen etwa 20–40 Sekunden.');
+    $('runBtn').disabled = true;
+
+    const opts = { outside: $('optOutside').checked, ipinfo: $('optIpInfo').checked, rdap: $('optRdap').checked };
+    const ctx = { t, opts };
+    const alive = () => my === runId;
+
+    // Karten in fester Reihenfolge anlegen, gefüllt wird, sobald etwas da ist
+    const cOwn = makeCheck('Deine Verbindung', 'ipify.org');
+    const cRdap = !t.ipVersion ? makeCheck('Domain-Registrierung', 'rdap.org') : null;
+    const cDns = !t.ipVersion ? makeCheck('DNS: Name → IP-Adresse', 'dns.google, cloudflare-dns.com') : null;
+    const cInfo = makeCheck('Wem gehört die IP?', 'ipinfo.io');
+    const cBrowser = makeCheck('Aus diesem Browser erreichbar?', 'direkt');
+    const cPing = makeCheck('Von außen: Ping', 'Globalping');
+    const cTcp = makeCheck('Von außen: Port ' + t.port + (portName(t.port) ? ' (' + portName(t.port) + ')' : ''), 'Globalping');
+    const cHttp = makeCheck('Von außen: Seite aufrufen', 'Globalping');
+
+    const own = checkOwn().then(r => { ctx.own = r; if (alive()) showOwn(cOwn, r); return r; });
+    const dns = cDns ? checkDns(t.host).then(r => { ctx.dns = r; if (alive()) showDns(cDns, r, t); return r; }) : Promise.resolve(null);
+    const rdap = cRdap ? (opts.rdap ? Promise.all([checkRdap(registrableDomain(t.host)), dns]).then(([r, d]) => { ctx.rdap = r; if (alive()) showRdap(cRdap, r, d); return r; })
+        : Promise.resolve(cRdap.set('skip', 'abgeschaltet', ''))) : Promise.resolve(null);
+    const browser = checkBrowser(t).then(r => { ctx.browser = r; return r; });
+
+    // Was vom DNS abhängt
+    const dnsDone = await dns;
+    const ips4 = t.ipVersion === 4 ? [t.host] : dnsDone ? dnsDone.a : [];
+    const ips6 = t.ipVersion === 6 ? [t.host] : dnsDone ? dnsDone.aaaa : [];
+    ctx.ips4 = ips4; ctx.ips6 = ips6;
+    t.only6 = !t.ipVersion && !ips4.length && ips6.length > 0;   // Name nur mit IPv6: von außen über IPv6 testen
+    const anyIp = ips4.concat(ips6);
+    const publicTarget = anyIp.length > 0 && anyIp.some(ip => classifyIp(ip).kind === 'public');
+
+    const info = (opts.ipinfo && anyIp.length)
+        ? Promise.all([ips4[0] && classifyIp(ips4[0]).kind === 'public' ? checkIpInfo(ips4[0]) : null,
+            ips6[0] && classifyIp(ips6[0]).kind === 'public' ? checkIpInfo(ips6[0]) : null])
+            .then(r => { ctx.info = r; if (alive()) showInfo(cInfo, r, ips4, ips6); })
+        : Promise.resolve(cInfo.set('skip', !opts.ipinfo ? 'abgeschaltet' : 'keine IP-Adresse gefunden', ''));
+
+    Promise.all([browser, dns]).then(([r]) => { if (alive()) showBrowser(cBrowser, r, t, ctx); });
+
+    let ext = Promise.resolve();
+    if (!opts.outside) {
+        [cPing, cTcp, cHttp].forEach(c => c.set('skip', 'abgeschaltet', ''));
+    } else if (!publicTarget) {
+        const why = anyIp.length ? 'Die Adresse ist nicht öffentlich – von außen gibt es da nichts zu testen.' : 'Ohne IP-Adresse gibt es nichts zu testen.';
+        [cPing, cTcp, cHttp].forEach(c => c.set('skip', why, ''));
+    } else {
+        const webish = t.scheme || [80, 443, 8080, 8443].includes(t.port);
+        const jobs = [
+            extPing(t, { tcp: false }).then(r => { ctx.icmp = r; if (alive()) showPing(cPing, r, false); }),
+            extPing(t, { tcp: true }).then(r => { ctx.tcp4 = r; return ips6.length && ips4.length && !t.ipVersion ? extPing(t, { tcp: true, v6: true }) : null; })
+                .then(r6 => { ctx.tcp6 = r6; if (alive()) showTcp(cTcp, ctx.tcp4, r6, t); }),
+            webish ? extHttp(t).then(r => { ctx.http = r; if (alive()) showHttp(cHttp, r); })
+                : Promise.resolve(cHttp.set('skip', 'Port ' + t.port + ' ist kein üblicher Web-Port – für eine Webseite mit http:// oder https:// eingeben.', ''))
+        ];
+        ext = Promise.all(jobs);
+    }
+
+    await Promise.all([own, rdap, info, browser, ext]);
+    if (!alive()) return;
+    $('runBtn').disabled = false;
+    showDiagnosis(ctx);
+}
+
+/* ── Prüfungen: Ergebnisse anzeigen ─────────────────────────────────── */
+
+function showOwn(c, r) {
+    if (!r.online) {
+        c.set('bad', '<span class="bad-text">Keine Verbindung ins Internet.</span>' + (r.browserOnline ? '' : ' Der Browser meldet selbst „offline“.'), '');
+        return;
+    }
+    c.set('ok', 'Online. ' + (r.ip4 ? 'IPv4 ' + esc(r.ip4) : 'keine IPv4') + ' · ' + (r.ip6 ? 'IPv6 ' + esc(r.ip6) : 'kein IPv6'),
+        kv([['Öffentliche IPv4', r.ip4 ? '<span class="mono">' + esc(r.ip4) + '</span>' : 'keine (oder nicht erreichbar)'],
+            ['Öffentliche IPv6', r.ip6 ? '<span class="mono">' + esc(r.ip6) + '</span>' : 'keine – reine IPv6-Ziele erreichst du von hier nicht'],
+            ['Browser meldet', r.browserOnline ? 'online' : 'offline']]));
+}
+
+function showRdap(c, r, dns) {
+    if (r.notFound) {
+        if (/\.de$/.test(r.domain)) c.set('skip', 'Für .de-Domains gibt es keine frei abrufbaren Daten – siehe Links unten (DENIC).', '');
+        else if (dns && dns.nx) c.set('warn', 'Zu „' + esc(r.domain) + '“ gibt es keinen Eintrag – vermutlich nicht registriert.', '');
+        else c.set('skip', 'Für „' + esc(r.domain) + '“ liefert die Registrierungsstelle keine Daten.', '');
+        return;
+    }
+    if (r.error) { c.set('skip', 'Nicht abrufbar (' + esc(r.error) + ').', ''); return; }
+    const status = r.expired ? 'bad' : r.blocking.length ? 'bad' : 'ok';
+    const soon = r.expiration && !r.expired && (r.expiration - new Date()) < 30 * 86400000;
+    const summary = r.expired ? '<span class="bad-text">„' + esc(r.domain) + '“ ist am ' + fmtDate(r.expiration) + ' abgelaufen.</span>'
+        : r.blocking.length ? '<span class="bad-text">Gesperrt bzw. in Löschung: ' + esc(r.blocking.join(', ')) + '</span>'
+        : '„' + esc(r.domain) + '“ ist registriert' + (r.expiration ? ', läuft bis ' + fmtDate(r.expiration) : '') + '.';
+    c.set(soon && status === 'ok' ? 'warn' : status, summary + (soon && status === 'ok' ? ' <span class="warn-text">Läuft bald ab.</span>' : ''),
+        kv([['Domain', esc(r.domain)], ['Registrar', esc(r.registrar || '')], ['Registriert', r.registration ? fmtDate(r.registration) : ''],
+            ['Läuft bis', r.expiration ? fmtDate(r.expiration) : ''], ['Status', esc(r.statuses.join(', '))], ['Nameserver', esc(r.ns.join(', '))]]));
+}
+
+function dnsCell(x) {
+    if (!x) return '–';
+    if (x.error) return '<span class="bad-text">Fehler: ' + esc(x.error) + '</span>';
+    if (x.rcode !== 0) return '<span class="bad-text">' + RCODE[x.rcode] + '</span>' + (x.dnssecBroken ? ' (DNSSEC kaputt)' : '');
+    return x.ips.length ? '<span class="mono">' + x.ips.map(esc).join('<br>') + '</span>' + (x.ttl != null ? ' <span class="muted">TTL ' + fmtTtl(x.ttl) + '</span>' : '') : '<span class="muted">keine</span>';
+}
+
+function showDns(c, d, t) {
+    let status = 'ok', summary;
+    if (d.failed) { status = 'bad'; summary = 'Keiner der beiden DNS-Dienste war erreichbar.'; }
+    else if (d.nx) { status = 'bad'; summary = '<span class="bad-text">Den Namen gibt es nicht (NXDOMAIN).</span>'; }
+    else if (d.dnssecBroken) { status = 'bad'; summary = '<span class="bad-text">DNSSEC ist fehlerhaft – prüfende Resolver verweigern die Antwort.</span>'; }
+    else if (d.servfail) { status = 'bad'; summary = '<span class="bad-text">Die Nameserver der Domain antworten nicht richtig (SERVFAIL).</span>'; }
+    else if (!d.a.length && !d.aaaa.length) { status = 'bad'; summary = '<span class="bad-text">Der Name hat keine IP-Adresse (kein A-/AAAA-Eintrag).</span>'; }
+    else {
+        const special = d.a.concat(d.aaaa).map(ip => [ip, classifyIp(ip)]).filter(x => x[1].kind !== 'public');
+        summary = (d.a.length ? 'IPv4 ' + d.a.map(esc).join(', ') : 'keine IPv4') + ' · ' + (d.aaaa.length ? 'IPv6 ' + d.aaaa.map(esc).join(', ') : 'kein IPv6');
+        if (special.length) { status = 'bad'; summary += '<br><span class="bad-text">' + special.map(x => esc(x[0]) + ': ' + esc(x[1].text)).join('<br>') + '</span>'; }
+        else if (d.mismatch || d.mismatch6) { status = 'warn'; summary += '<br><span class="warn-text">Google und Cloudflare liefern verschiedene Adressen.</span>'; }
+    }
+    c.set(status, summary,
+        '<table class="probes"><thead><tr><th></th><th>Google</th><th>Cloudflare</th></tr></thead><tbody>' +
+        '<tr><th>A (IPv4)</th><td>' + dnsCell(d.google.A) + '</td><td>' + dnsCell(d.cloudflare.A) + '</td></tr>' +
+        '<tr><th>AAAA (IPv6)</th><td>' + dnsCell(d.google.AAAA) + '</td><td>' + dnsCell(d.cloudflare.AAAA) + '</td></tr>' +
+        '</tbody></table>' +
+        kv([['CNAME', d.cname.length ? esc(d.cname.join(' → ')) : ''], ['DNSSEC', d.dnssec ? 'signiert und gültig' : d.dnssecBroken ? '<span class="bad-text">fehlerhaft</span>' : 'nicht signiert'],
+            ['TTL', d.ttl != null ? fmtTtl(d.ttl) + ' – so lange kann eine alte Adresse nach einer Änderung noch in Caches stehen' : '']]));
+}
+
+function showInfo(c, r, ips4, ips6) {
+    const rows = r.filter(Boolean);
+    if (!rows.length) {
+        const ip = ips4[0] || ips6[0];
+        c.set('skip', ip ? esc(ip) + ' ist keine öffentliche Adresse: ' + esc(classifyIp(ip).text || '') : 'keine IP-Adresse', '');
+        return;
+    }
+    const line = x => x.error ? esc(x.ip) + ': nicht abrufbar' : '<span class="mono">' + esc(x.ip) + '</span> – ' + esc([x.org, [x.city, x.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')) +
+        (x.hostname ? '<br><span class="muted small">Rückwärts-DNS: ' + esc(x.hostname) + '</span>' : '');
+    c.set('info', rows.map(line).join('<br>'),
+        rows.map(x => kv([['IP', esc(x.ip)], ['Netz / Anbieter', esc(x.org || '')], ['Ort', esc([x.city, x.region, x.country].filter(Boolean).join(', '))],
+            ['Rückwärts-DNS', esc(x.hostname || '')], ['Anycast', x.anycast ? 'ja' : '']])).join(''));
+}
+
+function showBrowser(c, r, t, ctx) {
+    const d = ctx.dns;
+    if (r.kind !== 'ok' && d && (d.nx || d.servfail || d.dnssecBroken || (!d.failed && !d.a.length && !d.aaaa.length))) {
+        c.set('bad', 'Der Browser findet keine Adresse zum Namen – siehe DNS.', ''); return;
+    }
+    const ips = (ctx.ips4 || []).concat(ctx.ips6 || []);
+    if (r.kind !== 'ok' && ips.length && ips.every(ip => classifyIp(ip).kind !== 'public')) {
+        c.set('info', 'Das Ziel ist eine interne Adresse (' + esc(ips[0]) + '). Erreichbar ist sie höchstens aus demselben Netz, und Browser sperren den Zugriff öffentlicher Seiten auf interne Adressen oft.', ''); return;
+    }
+    if (r.kind === 'blockedPort') { c.set('skip', 'Port ' + t.port + ' sperren Browser grundsätzlich – das geht nur von außen.', ''); return; }
+    if (r.kind === 'mixed') { c.set('skip', 'Unverschlüsseltes http:// kann diese (https-)Seite nicht aufrufen. Dafür gibt es den Test von außen.', ''); return; }
+    const details = kv([['Aufgerufen', '<span class="mono">' + esc(r.url) + '</span>'], ['Dauer', fmtMs(r.ms)], ['Meldung', esc(r.message || '')]]);
+    if (r.kind === 'ok') { c.set('ok', 'Verbindung steht, Antwort nach ' + fmtMs(r.ms) + '.', details); return; }
+    if (r.kind === 'timeout') { c.set('bad', '<span class="bad-text">Keine Antwort in ' + fmtMs(r.ms) + '.</span> Die Anfrage kommt nicht an oder wird verschluckt.', details); return; }
+    // Schneller Fehler: Gegenstelle hat reagiert (abgelehnt, kein/ungültiges HTTPS) – oder der Name ging nicht
+    const fast = r.ms < 4000;
+    c.set('bad', fast
+        ? '<span class="bad-text">Fehler nach ' + fmtMs(r.ms) + '.</span> Da antwortet etwas, lehnt aber ab: kein Dienst auf dem Port, kein gültiges HTTPS (z. B. selbst signiertes Zertifikat) oder der Browser sperrt den Zugriff.'
+        : '<span class="bad-text">Fehler nach ' + fmtMs(r.ms) + '.</span>', details);
+}
+
+function probeTable(rows, cols) {
+    return '<table class="probes"><thead><tr>' + cols.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + cols.map(c => '<td>' + c[1](r) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+}
+
+function pingRows(r) {
+    return probeTable(r.probes, [
+        ['Messpunkt', p => esc(p.where)],
+        ['Ergebnis', p => p.ok ? '<span class="ok-text">' + Math.round(100 - (p.loss || 0)) + ' % angekommen</span>' : p.refused ? '<span class="bad-text">abgelehnt</span>' : '<span class="bad-text">keine Antwort</span>'],
+        ['Zeit', p => p.avg != null ? fmtMs(p.avg) : '–'],
+        ['Ziel-IP', p => '<span class="mono">' + esc(p.address || '–') + '</span>']
+    ]) + '<details><summary>Rohausgabe</summary><pre class="raw">' + esc(r.probes.map(p => p.raw).join('\n\n')) + '</pre></details>';
+}
+
+function showPing(c, r) {
+    if (r.error) { c.set('skip', esc(r.error), ''); return; }
+    if (r.ok === r.total && r.total) c.set('ok', 'Antwortet auf Ping von ' + r.ok + ' von ' + r.total + ' Messpunkten.', pingRows(r));
+    else if (r.ok) c.set('warn', 'Nur ' + r.ok + ' von ' + r.total + ' Messpunkten bekommen eine Antwort.', pingRows(r));
+    else c.set('info', 'Keine Antwort auf Ping. Viele Router und Server beantworten Ping absichtlich nicht – allein noch kein Fehler.', pingRows(r));
+}
+
+function showTcp(c, r4, r6, t) {
+    if (r4.error) { c.set('skip', esc(r4.error), ''); return; }
+    const parts = [];
+    let status;
+    if (r4.ok === r4.total) { status = 'ok'; parts.push('Port ' + t.port + ' ist von außen offen (' + r4.ok + '/' + r4.total + ' Messpunkte).'); }
+    else if (r4.ok) { status = 'warn'; parts.push('Port ' + t.port + ' nur von ' + r4.ok + ' von ' + r4.total + ' Messpunkten erreichbar.'); }
+    else { status = 'bad'; parts.push('<span class="bad-text">Port ' + t.port + ' ist von außen ' + (r4.refused ? 'abgelehnt' : 'nicht erreichbar (keine Antwort)') + '.</span>'); }
+    if (!t.ipVersion) parts[0] = (t.only6 ? 'IPv6: ' : 'IPv4: ') + parts[0];
+    if (r6 && !r6.error) {
+        parts.push('IPv6: ' + (r6.ok ? '<span class="ok-text">erreichbar (' + r6.ok + '/' + r6.total + ')</span>' : '<span class="bad-text">nicht erreichbar</span>'));
+        if (status === 'bad' && r6.ok) status = 'warn';
+    }
+    c.set(status, parts.join('<br>'), pingRows(r4) + (r6 && !r6.error ? '<p style="margin-top:8px"><b>IPv6</b></p>' + pingRows(r6) : ''));
+}
+
+function showHttp(c, r) {
+    if (r.error) { c.set('skip', esc(r.error), ''); return; }
+    const certInfo = p => {
+        if (!p.tls) return '–';
+        const exp = p.tls.expiresAt ? new Date(p.tls.expiresAt) : null;
+        return (p.tls.authorized ? '<span class="ok-text">gültig</span>' : '<span class="bad-text">ungültig' + (p.tls.error ? ': ' + esc(explainNetError(p.tls.error)) : '') + '</span>') +
+            (exp ? '<br><span class="muted">bis ' + fmtDate(exp) + '</span>' : '');
+    };
+    const table = probeTable(r.probes, [
+        ['Messpunkt', p => esc(p.where)],
+        ['Antwort', p => p.code ? '<b>' + p.code + '</b> ' + esc(p.codeName) + (p.location ? '<br><span class="muted">→ ' + esc(p.location) + '</span>' : '') : '<span class="bad-text">' + esc(explainNetError(p.raw)) + '</span>'],
+        ['Zertifikat', certInfo],
+        ['Zeit', p => p.total != null ? fmtMs(p.total) : '–']
+    ]) + '<details><summary>Rohausgabe</summary><pre class="raw">' + esc(r.probes.map(p => p.raw || '').join('\n\n')) + '</pre></details>';
+    const codes = r.probes.map(p => p.code).filter(Boolean);
+    const tlsBad = r.probes.find(p => p.tls && !p.tls.authorized);
+    if (!codes.length) {
+        c.set('bad', '<span class="bad-text">Seite nicht abrufbar: ' + esc(explainNetError(r.probes.map(p => p.raw).join('\n'))) + '.</span>', table);
+    } else if (tlsBad) {
+        c.set('bad', '<span class="bad-text">Zertifikat ungültig' + (tlsBad.tls.error ? ': ' + esc(explainNetError(tlsBad.tls.error)) : '') + '.</span>', table);
+    } else {
+        const worst = Math.max(...codes);
+        const lvl = worst >= 500 ? 'bad' : worst >= 400 ? 'warn' : 'ok';
+        const exp = r.probes.map(p => p.tls && p.tls.expiresAt ? new Date(p.tls.expiresAt) : null).filter(Boolean)[0];
+        const soon = exp && exp - new Date() < 14 * 86400000;
+        c.set(soon && lvl === 'ok' ? 'warn' : lvl, 'Antwort ' + [...new Set(codes)].join(', ') + ' (' + esc(r.probes.find(p => p.code).codeName) + ')' +
+            (exp ? ' · Zertifikat bis ' + fmtDate(exp) + (soon ? ' <span class="warn-text">– läuft bald ab</span>' : '') : '') +
+            (r.answered < r.total ? ' · nur ' + r.answered + ' von ' + r.total + ' Messpunkten' : ''), table);
+    }
+}
+
+/* ── Diagnose ───────────────────────────────────────────────────────── */
+
+const LVL = { bad: 3, warn: 2, info: 1, ok: 0 };
+
+function diagnose(ctx) {
+    const f = [];
+    const add = (level, title, text, todo) => f.push({ level, title, text, todo: todo || [] });
+    const t = ctx.t, own = ctx.own || {}, d = ctx.dns, rd = ctx.rdap, br = ctx.browser || {};
+    const portLabel = 'Port ' + t.port + (portName(t.port) ? ' (' + portName(t.port) + ')' : '');
+
+    if (own.online === false) {
+        add('bad', 'Dein Gerät ist offline', 'Von hier kommt gerade gar nichts ins Internet – das Problem liegt also nicht (nur) am Ziel.',
+            ['WLAN/Kabel, Router und VPN prüfen', 'Danach nochmal prüfen – oder vom Handy im Mobilfunknetz']);
+        return f;
+    }
+
+    if (rd && rd.expired) add('bad', 'Domain abgelaufen', '„' + rd.domain + '“ ist seit ' + fmtDate(rd.expiration) + ' abgelaufen. Ohne Verlängerung löst der Name nicht mehr auf.', ['Beim Registrar verlängern']);
+    else if (rd && rd.blocking && rd.blocking.length) add('bad', 'Domain gesperrt oder in Löschung', 'Status: ' + rd.blocking.join(', ') + '.', ['Beim Registrar nachfragen (offene Rechnung, Verifizierung, Missbrauchsmeldung)']);
+
+    if (d) {
+        if (d.failed) add('warn', 'DNS-Dienste nicht erreichbar', 'Weder Google noch Cloudflare haben geantwortet – evtl. blockiert ein Netzfilter DNS über HTTPS.', []);
+        else if (d.nx) add('bad', 'Den Namen gibt es nicht', '„' + d.name + '“ ist im DNS unbekannt (NXDOMAIN).' + (rd && rd.notFound && !/\.de$/.test(rd.domain) ? ' Auch eine Registrierung für „' + rd.domain + '“ ist nicht zu finden.' : ''),
+            ['Schreibweise prüfen', 'Eintrag beim DNS- bzw. DynDNS-Anbieter prüfen – manche kostenlosen Namen verfallen, wenn sie nicht regelmäßig bestätigt werden', 'Ist die Domain registriert? (siehe oben)']);
+        else if (d.dnssecBroken) add('bad', 'DNSSEC-Fehler', 'Die Signaturen passen nicht – prüfende Resolver (Google, Cloudflare, viele Provider) liefern deshalb gar keine Adresse.',
+            ['DS-Eintrag beim Registrar und Schlüssel beim DNS-Anbieter abgleichen oder DNSSEC sauber abschalten']);
+        else if (d.servfail) add('bad', 'Nameserver antworten nicht', 'Die für die Domain zuständigen Nameserver liefern Fehler (SERVFAIL).', ['Nameserver-Einträge beim Registrar prüfen', 'Status des DNS-Anbieters prüfen']);
+        else if (!d.a.length && !d.aaaa.length) add('bad', 'Kein Adress-Eintrag', 'Der Name existiert, zeigt aber auf keine IP (kein A-/AAAA-Eintrag).', ['A-Eintrag (IPv4) bzw. AAAA-Eintrag (IPv6) anlegen oder vom Update-Programm setzen lassen']);
+        else {
+            const special = d.a.concat(d.aaaa).map(ip => [ip, classifyIp(ip)]).filter(x => x[1].kind !== 'public');
+            if (special.length) {
+                add('bad', 'DNS zeigt auf eine nicht öffentliche Adresse', special.map(x => x[0] + ' = ' + x[1].text).join('; ') + '. Von außen kommt dort niemand an.',
+                    special.some(x => x[1].kind === 'cgnat')
+                        ? ['Der Anschluss hat keine eigene öffentliche IPv4 (Provider-NAT). Abhilfe: IPv6 nutzen, beim Anbieter eine öffentliche IPv4 anfragen oder einen Tunnel/Relay-Dienst verwenden']
+                        : ['Das Programm, das den DNS-Eintrag aktualisiert, meldet die interne statt der öffentlichen Adresse – dort „öffentliche IP“/„WAN-IP“ einstellen', 'Bzw. den Eintrag beim DNS-Anbieter korrigieren']);
+            }
+            if (d.mismatch || d.mismatch6) add('warn', 'Resolver sind sich uneinig', 'Google und Cloudflare liefern verschiedene Adressen. Meist wurde die Adresse gerade geändert und alte Einträge stehen noch im Cache' +
+                (d.ttl ? ' (TTL ' + fmtTtl(d.ttl) + ')' : '') + '.', ['Etwas warten und erneut prüfen', 'Bei häufig wechselnden Adressen eine kurze TTL (z. B. 60–300 s) einstellen']);
+            // Ziel nur über IPv6, eigener Anschluss ohne IPv6
+            if (!d.a.length && d.aaaa.length && !own.ip6) add('bad', 'Nur über IPv6 erreichbar – du hast kein IPv6', 'Der Name hat nur eine IPv6-Adresse, dein Anschluss bzw. Netz kann aber kein IPv6.', ['Aus einem Netz mit IPv6 testen (oft Mobilfunk)', 'Auf der Server-Seite zusätzlich eine IPv4 bereitstellen']);
+        }
+    }
+
+    // Zeigt das Ziel auf die eigene öffentliche Adresse?
+    const ips4 = ctx.ips4 || [], ips6 = ctx.ips6 || [];
+    const selfHit = (own.ip4 && ips4.includes(own.ip4)) || (own.ip6 && ips6.includes(own.ip6));
+    if (selfHit) add('info', 'Ziel ist deine eigene öffentliche Adresse', 'Du prüfst aus demselben Netz, in dem der Server steht. Ob der Router Anfragen an seine eigene öffentliche Adresse zurück ins Heimnetz leitet (NAT-Loopback/Hairpinning), ist nicht selbstverständlich – aus dem Browser kann es deshalb scheitern, obwohl es von außen klappt.',
+        ['Maßgeblich ist der Test von außen', 'Selbst gegenprüfen: Handy ohne WLAN']);
+
+    // Von außen: Port
+    const tcp4 = ctx.tcp4, tcp6 = ctx.tcp6, icmp = ctx.icmp, http = ctx.http;
+    const extRan = tcp4 && !tcp4.error;
+    const gpAddr = extRan ? [...new Set(tcp4.probes.map(p => p.address).filter(Boolean))] : [];
+    if (extRan && d && d.a.length && gpAddr.some(a => !d.a.includes(a) && !d.aaaa.includes(a))) {
+        add('warn', 'Messpunkte sehen eine andere Adresse', 'Die Messpunkte lösen den Namen zu ' + gpAddr.join(', ') + ' auf, Google/Cloudflare zu ' + d.a.join(', ') + '. Die Änderung ist noch nicht überall angekommen.', ['Etwas warten und erneut prüfen']);
+    }
+    if (extRan) {
+        if (tcp4.ok === tcp4.total) {
+            // ok – unten zusammengefasst
+        } else if (tcp4.ok > 0) {
+            add('warn', 'Nur teilweise erreichbar', portLabel + ' ist nur von ' + tcp4.ok + ' von ' + tcp4.total + ' Messpunkten erreichbar. Das deutet auf Aussetzer, Überlastung oder Sperren je Region hin.', ['Mehrmals prüfen oder „Beobachten“ nutzen']);
+        } else if (tcp6 && !tcp6.error && tcp6.ok) {
+            add('warn', 'Über IPv4 nicht erreichbar, über IPv6 schon', 'Von außen kommt über IPv6 eine Verbindung zustande, über IPv4 nicht. Typisch, wenn der Anschluss keine eigene öffentliche IPv4 hat (z. B. DS-Lite/Provider-NAT) oder die IPv4-Weiterleitung fehlt.',
+                ['Router: Hat der Anschluss eine echte öffentliche IPv4? (WAN-Adresse mit der IP im DNS vergleichen)', 'Portfreigabe für IPv4 prüfen', 'Notfalls nur IPv6 nutzen oder einen Relay-/Tunneldienst']);
+        } else if (tcp4.refused) {
+            add('bad', 'Port wird abgelehnt', 'Unter ' + (ips4[0] || t.host) + ' antwortet ein Gerät, lehnt ' + portLabel + ' aber ab: Dort lauscht kein Dienst, oder die Weiterleitung zeigt auf ein Gerät ohne diesen Dienst.',
+                ['Läuft der Dienst (Webserver, Container, …)?', 'Portfreigabe im Router: richtiges Gerät, richtiger interner Port?', 'Firewall auf dem Server']);
+        } else if (icmp && !icmp.error && icmp.ok) {
+            add('bad', 'Adresse lebt, Port bleibt stumm', 'Die Adresse antwortet auf Ping, ' + portLabel + ' aber nicht. Die Anfragen werden verschluckt – meist fehlt die Portfreigabe im Router, eine Firewall blockt, oder der Server dahinter ist aus.',
+                ['Portfreigabe/Weiterleitung im Router prüfen (auch nach Router-Neustart oder Firmware-Update)', 'Ist der Server an und im Netz?', 'Firewall auf Server und Router', 'Sperrt der Anbieter eingehende Verbindungen auf diesem Port?']);
+        } else {
+            add('bad', 'Unter dieser Adresse antwortet nichts', 'Weder Ping noch ' + portLabel + ' kommen von außen an. Möglich: Router oder Leitung offline, der DNS-Eintrag zeigt auf eine veraltete Adresse (Adresse hat gewechselt, Update kam nicht an), oder alles wird gefiltert.',
+                ['Stimmt die IP im DNS noch mit der aktuellen öffentlichen Adresse des Routers überein?', 'Läuft das Programm, das den DNS-Eintrag aktualisiert, und meldet es Erfolg?', 'Router/Leitung online? Server an?', 'Danach Portfreigabe prüfen']);
+        }
+    }
+
+    // Von außen: Webseite
+    if (http && !http.error) {
+        const codes = http.probes.map(p => p.code).filter(Boolean);
+        const tlsBad = http.probes.find(p => p.tls && !p.tls.authorized);
+        if (codes.length && tlsBad) add('bad', 'Zertifikat ungültig', (tlsBad.tls.error ? explainNetError(tlsBad.tls.error) : 'Das Zertifikat wird nicht akzeptiert') + '. Browser zeigen eine Warnung oder brechen ab.', ['Zertifikat erneuern (z. B. Let’s Encrypt: läuft die automatische Verlängerung?)', 'Passt das Zertifikat zum Namen?']);
+        else if (!codes.length && extRan && tcp4.ok) {
+            const why = explainNetError(http.probes.map(p => p.raw).join('\n'));
+            add('bad', 'Port offen, aber die Seite lädt nicht', 'Die Verbindung kommt zustande, der Aufruf scheitert: ' + why + '.',
+                [/kein HTTPS/.test(why) ? 'Mit http:// statt https:// prüfen bzw. HTTPS auf dem Server einrichten' : 'Webserver-Konfiguration und Zertifikat prüfen', 'Logs des Webservers ansehen']);
+        } else if (codes.length) {
+            const worst = Math.max(...codes);
+            if (worst >= 500) add('bad', 'Server meldet einen Fehler (' + worst + ')', 'Erreichbar, aber die Anwendung dahinter hat ein Problem' + (worst === 502 || worst === 504 ? ' – typisch, wenn ein Proxy das eigentliche Programm nicht erreicht' : '') + '.', ['Läuft die Anwendung hinter dem Webserver/Proxy?', 'Logs prüfen']);
+            else if (worst >= 400) add('warn', 'Erreichbar, aber Fehlerseite (' + worst + ')', worst === 404 ? 'Der Server antwortet, kennt den Pfad aber nicht.' : worst === 401 || worst === 403 ? 'Der Server antwortet, verlangt aber eine Anmeldung bzw. verweigert den Zugriff.' : 'Der Server antwortet mit einem Fehlercode.', []);
+            const exp = http.probes.map(p => p.tls && p.tls.expiresAt ? new Date(p.tls.expiresAt) : null).filter(Boolean)[0];
+            if (exp && exp - new Date() < 14 * 86400000 && !tlsBad) add('warn', 'Zertifikat läuft bald ab', 'Gültig nur noch bis ' + fmtDate(exp) + '.', ['Automatische Verlängerung prüfen']);
+        }
+    }
+
+    // Browser im Vergleich zu außen
+    const extOk = extRan && tcp4.ok > 0;
+    const extBad = extRan && tcp4.ok === 0;
+
+    if (d && d.ttl != null && d.ttl > 3600 && (extBad || d.mismatch)) {
+        add('info', 'Lange TTL', 'Ändert sich die Adresse, kann die alte noch bis zu ' + fmtTtl(d.ttl) + ' in Caches stehen.', ['Für Adressen, die sich ändern, eine kurze TTL einstellen (60–300 s)']);
+    }
+    if (br.kind === 'ok' && extBad && !(tcp6 && tcp6.ok)) {
+        add('info', 'Für dich erreichbar, von außen nicht', 'Aus diesem Browser klappt es, von den Messpunkten nicht. Du nutzt vermutlich einen Weg, den andere nicht haben (gleiches Netz, VPN, lokaler DNS-Eintrag) – für Besucher von außen ist der Server nicht erreichbar.', []);
+    } else if ((br.kind === 'timeout' || br.kind === 'error') && extOk) {
+        add('warn', 'Von außen erreichbar – nur von hier nicht', 'Die Messpunkte erreichen den Server, dieser Browser nicht. Das Problem liegt auf deiner Seite.',
+            selfHit ? ['Du bist im selben Netz wie der Server: Router kann evtl. kein NAT-Loopback – im Heimnetz die interne Adresse nutzen oder einen lokalen DNS-Eintrag anlegen']
+                : ['Firewall, VPN, Proxy oder Werbeblocker auf diesem Gerät?', 'DNS-Cache leeren bzw. Browser neu starten', 'Aus einem anderen Netz gegenprüfen (Handy ohne WLAN)']);
+    }
+
+    if (!f.some(x => LVL[x.level] >= 2)) {
+        if (extOk && (!http || http.error || http.probes.some(p => p.code && p.code < 400)) ) add('ok', 'Erreichbar', 'Von außen ist ' + portLabel + ' offen' + (http && !http.error && http.answered ? ' und die Seite antwortet' : '') + '. Wenn es eben nicht ging, war es vorübergehend oder lag am Netz des Aufrufers.', ['Bei Aussetzern: „Beobachten“ nutzen, um den Zeitpunkt einzugrenzen']);
+        else if (br.kind === 'ok') add('ok', 'Aus diesem Browser erreichbar', 'Die Verbindung steht.' + (ctx.opts.outside ? '' : ' Für ein Urteil von außen die Tests von außen einschalten.'), []);
+        else if (!f.length) add('info', 'Kein eindeutiger Befund', 'Die Prüfungen zeigen kein klares Problem, aber auch keine bestätigte Verbindung.', ['Tests von außen einschalten bzw. später erneut prüfen']);
+    }
+    return f.sort((a, b) => LVL[b.level] - LVL[a.level]);
+}
+
+function setVerdict(level, title, sub) {
+    const v = $('verdict');
+    v.className = 'panel verdict lvl-' + level;
+    $('verdictIcon').textContent = { ok: '✓', warn: '!', bad: '✕', info: 'i', run: '…' }[level] || '';
+    $('verdictTitle').textContent = title;
+    $('verdictSub').textContent = sub || '';
+}
+
+function showDiagnosis(ctx) {
+    const f = diagnose(ctx);
+    const top = f[0];
+    const level = top ? (top.level === 'info' ? 'ok' : top.level) : 'ok';
+    setVerdict(level, top ? top.title : 'Fertig', ctx.t.label + ' · geprüft um ' + fmtTime(new Date()) +
+        (gpRemaining != null ? ' · noch ' + gpRemaining + ' freie Tests von außen in dieser Stunde' : ''));
+    $('findings').innerHTML = f.map(x => '<li class="finding lvl-' + x.level + '"><div class="finding-title">' + esc(x.title) + '</div><p>' + esc(x.text) + '</p>' +
+        (x.todo.length ? '<ul class="todo">' + x.todo.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>' : '') + '</li>').join('');
+}
+
+/* ── Weiterführende Links ───────────────────────────────────────────── */
+
+function renderLinks(t) {
+    const h = encodeURIComponent(t.host);
+    const url = (t.scheme || 'https') + '://' + (t.ipVersion === 6 ? '[' + t.host + ']' : t.host) + (t.explicitPort ? ':' + t.port : '') + (t.path || '/');
+    const links = [
+        ['check-host.net: HTTP', 'https://check-host.net/check-http?host=' + encodeURIComponent(url), 'Seite von vielen Orten weltweit aufrufen'],
+        ['check-host.net: TCP-Port', 'https://check-host.net/check-tcp?host=' + encodeURIComponent((t.ipVersion === 6 ? '[' + t.host + ']' : t.host) + ':' + t.port), 'Port von vielen Orten aus prüfen'],
+        ['check-host.net: Ping', 'https://check-host.net/check-ping?host=' + h, 'Ping von vielen Orten'],
+        ['Globalping', 'https://globalping.io/?target=' + h, 'Ping, Traceroute, MTR, DNS von über 1000 Messpunkten'],
+        ['DNS-Ausbreitung', 'https://dnschecker.org/#A/' + h, 'Welche Adresse sehen Resolver weltweit?'],
+        ['SSL Labs', 'https://www.ssllabs.com/ssltest/analyze.html?d=' + h, 'Ausführliche Prüfung von HTTPS und Zertifikat'],
+        ['crt.sh', 'https://crt.sh/?q=' + h, 'Alle öffentlich ausgestellten Zertifikate für den Namen'],
+        ['Down for everyone or just me?', 'https://downforeveryoneorjustme.com/' + h, 'Kurzer Gegencheck']
+    ];
+    if (/\.de$/.test(t.host)) links.push(['DENIC Whois', 'https://www.denic.de/service/whois-service/', 'Registrierung von .de-Domains']);
+    $('links').innerHTML = links.map(l => '<li><a href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(l[0]) + ' ↗</a><small>' + esc(l[2]) + '</small></li>').join('');
+    $('linksPanel').hidden = false;
+}
+
+/* ── Beobachten ─────────────────────────────────────────────────────── */
+
+let watchTimer = null;
+const watchRows = [];
+
+async function watchTick() {
+    const t = lastTarget;
+    if (!t) return;
+    $('watchStatus').textContent = 'prüft …';
+    const ask = async provider => {
+        if (t.ipVersion) return t.host;
+        const r = await DOH[provider](t.host, 'A', false);
+        if (!r.ok || !r.data) return 'Fehler';
+        if (r.data.Status !== 0) return RCODE[r.data.Status] || 'Fehler';
+        const ips = (r.data.Answer || []).filter(a => a.type === 1).map(a => a.data);
+        return ips.length ? ips.join(', ') : 'keine';
+    };
+    const [g, cf, me, b] = await Promise.all([
+        ask('google'), ask('cloudflare'),
+        getJson('https://api.ipify.org?format=json', { timeout: 8000 }).then(r => r.ok && r.data ? r.data.ip : 'offline?'),
+        checkBrowser(t, 8000)
+    ]);
+    const browserText = { ok: 'erreichbar (' + fmtMs(b.ms || 0) + ')', timeout: 'keine Antwort', error: 'Fehler nach ' + fmtMs(b.ms || 0), mixed: 'nicht prüfbar (http)', blockedPort: 'nicht prüfbar (Port)' }[b.kind];
+    const row = { time: new Date(), g, cf, me, browser: browserText, ok: b.kind === 'ok' };
+    const prev = watchRows[watchRows.length - 1];
+    row.changed = !!prev && (prev.g !== row.g || prev.cf !== row.cf || prev.me !== row.me || prev.ok !== row.ok);
+    watchRows.push(row);
+    const tr = document.createElement('tr');
+    if (row.changed) tr.className = 'changed';
+    tr.innerHTML = '<td>' + fmtTime(row.time) + '</td><td class="mono">' + esc(g) + '</td><td class="mono">' + esc(cf) + '</td><td class="mono">' + esc(me) + '</td><td>' +
+        (row.ok ? '<span class="ok-text">' : '<span class="bad-text">') + esc(browserText) + '</span></td>';
+    $('watchBody').prepend(tr);
+    $('watchTable').hidden = false;
+    $('watchCopy').disabled = false;
+    $('watchStatus').textContent = watchRows.length + ' Messungen' + (watchRows.some(r => r.changed) ? ', ' + watchRows.filter(r => r.changed).length + ' Änderungen' : '') + ' · nächste um ' +
+        fmtTime(new Date(Date.now() + Number($('watchEvery').value) * 60000)).slice(0, 5);
+}
+
+function toggleWatch() {
+    if (watchTimer) {
+        clearInterval(watchTimer);
+        watchTimer = null;
+        $('watchBtn').textContent = 'Beobachten starten';
+        $('watchStatus').textContent = watchRows.length ? watchRows.length + ' Messungen, angehalten' : '';
+        return;
+    }
+    watchTimer = setInterval(watchTick, Number($('watchEvery').value) * 60000);
+    $('watchBtn').textContent = 'Beobachten anhalten';
+    watchTick();
+}
+
+$('watchBtn').addEventListener('click', toggleWatch);
+$('watchEvery').addEventListener('change', () => { if (watchTimer) { toggleWatch(); toggleWatch(); } });
+$('watchCopy').addEventListener('click', e => {
+    const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+    const csv = ['zeit,dns_google,dns_cloudflare,eigene_ip,browser'].concat(watchRows.map(r => [r.time.toISOString(), r.g, r.cf, r.me, r.browser].map(q).join(','))).join('\n');
+    navigator.clipboard.writeText(csv).then(() => { e.target.textContent = 'Kopiert ✓'; setTimeout(() => { e.target.textContent = 'Als CSV kopieren'; }, 1500); });
+});
+
+/* ── Zuletzt geprüft & Einstellungen (nur in diesem Browser) ────────── */
+
+function loadStore() {
+    try { return Object.assign({ recent: [], opts: {} }, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { return { recent: [], opts: {} }; }
+}
+
+function saveStore(s) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* privater Modus */ }
+}
+
+function remember(label) {
+    const s = loadStore();
+    s.recent = [label].concat(s.recent.filter(x => x !== label)).slice(0, 8);
+    saveStore(s);
+    renderRecent();
+}
+
+function renderRecent() {
+    const s = loadStore();
+    $('recent').innerHTML = s.recent.map((r, i) => '<span class="chip"><button type="button" class="chip-go" data-i="' + i + '" title="Erneut prüfen">' + esc(r) + '</button>' +
+        '<button type="button" class="chip-del" data-del="' + i + '" title="Aus der Liste entfernen" aria-label="' + esc(r) + ' entfernen">×</button></span>').join('');
+}
+
+$('recent').addEventListener('click', e => {
+    const s = loadStore();
+    const go = e.target.closest('[data-i]'), del = e.target.closest('[data-del]');
+    if (go) { $('target').value = s.recent[+go.dataset.i]; run($('target').value); }
+    if (del) { s.recent.splice(+del.dataset.del, 1); saveStore(s); renderRecent(); }
+});
+
+['optOutside', 'optIpInfo', 'optRdap'].forEach(id => {
+    const s = loadStore();
+    if (typeof s.opts[id] === 'boolean') $(id).checked = s.opts[id];
+    $(id).addEventListener('change', () => { const st = loadStore(); st.opts[id] = $(id).checked; saveStore(st); });
+});
+
+$('form').addEventListener('submit', e => {
+    e.preventDefault();
+    if (watchTimer) toggleWatch();
+    watchRows.length = 0;
+    $('watchBody').innerHTML = '';
+    $('watchTable').hidden = true;
+    $('watchCopy').disabled = true;
+    $('watchStatus').textContent = '';
+    run($('target').value);
+});
+
+renderRecent();
+const startTarget = new URLSearchParams(location.search).get('ziel');
+if (startTarget) {
+    $('target').value = startTarget;
+    run(startTarget);
+}
+</script>
+</body>
+</html>

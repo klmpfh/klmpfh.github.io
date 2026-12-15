@@ -93,6 +93,13 @@ relativ, über die eigene `src`-Angabe.
   Status (offen/fällig/überfällig/zurück), Filter und Suche. Daten liegen nur im localStorage des Browsers,
   Backup als JSON-Datei herunterladen und wieder einlesen. Einträge mit Startdatum in der Zukunft zeigen
   „in X Tagen · für Y Tage“. Installierbar und offline nutzbar (manifest.webmanifest, sw.js, Icons in `icons/`).
+- `/webstat/` – Web Statt: Prüft mit einem Klick, warum eine Website oder ein Server nicht erreichbar ist, und grenzt die Ursache ein.
+  Aus dem Browser: eigene Verbindung (IPv4/IPv6 über ipify), Domain-Registrierung (RDAP über rdap.org), DNS über zwei
+  DNS-over-HTTPS-Resolver (Google, Cloudflare; DNSSEC, TTL, Abweichungen), Netzbetreiber der IP (ipinfo.io), Verbindungsversuch
+  aus dem Browser (no-cors, Zeitverhalten). Von außen über Globalping (Ping, TCP-Port, HTTP(S) mit Zertifikat, Messpunkte in
+  Deutschland, Europa, Nordamerika, ohne Konto begrenzt). Danach eine Einschätzung mit Befunden und nächsten Schritten,
+  Beobachten im Abstand von 1–30 Minuten (Verlauf als CSV), Links zu weiteren Diensten. Externe Dienste sind abschaltbar;
+  letzte Ziele und Einstellungen im localStorage (`klmpfh-webstat`). `?ziel=` startet die Prüfung direkt.
 - `/wohnung/` – Wohnung kaufen oder mieten: Personen (gelten für Kostenaufteilung, ein Maximum pro Monat je Person und Wünsche; faire Miete je Zimmer nach Größe, Lage und Ausstattung), Finanzierung laut Bank (max. Monatsrate, max. Darlehen, Eigenkapital, Konditionen – gilt für alle Kaufwohnungen, mit Anleitung zum Selberrechnen), dazu die Grenze für die eigenen Netto-Wohnkosten (das eigene Maximum; Kauf- und Mietwohnungen darüber werden auf Karte, im Vergleich und in den Checks markiert, beim Kauf mit der Rate, die noch passt),
   private Nebenkosten (Strom/Internet/Rundfunk, mit Zeitraum (Monat bis Jahr) und Aufteilung (gleichmäßig, Prozent, je Person,
   komplett), je Wohnung abwählbar, wenn schon in Warmmiete/Hausgeld enthalten; Heizung als eigener Posten, je Wohnung extra oder enthalten) auf der

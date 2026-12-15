@@ -83,6 +83,7 @@
         { key: 'laserfeelings', href: 'laserfeelings/', label: 'Laser & Feelings',   letter: 'l' },
         { key: 'projektzeit',   href: 'projektzeit/',   label: 'Projektzeit',        letter: 'p' },
         { key: 'sport',         href: 'sport/',         label: 'Sport',              letter: 's' },
+        { key: 'webstat',       href: 'webstat/',       label: 'Web Statt',          letter: 'W' },
         { key: 'wohnung',       href: 'wohnung/',       label: 'Wohnung',            letter: 'w' },
         { key: 'zauberkloppen', href: 'zauberkloppen/', label: 'Zaubern & Kloppen',  letter: 'z' },
         { key: 'zeitfresser',   href: 'zeitfresser/',   label: 'Zeitfresser',        letter: 'z' }
