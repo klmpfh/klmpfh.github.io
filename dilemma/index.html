@@ -848,6 +848,131 @@
         -webkit-user-select: none;
     }
 
+    .lot {
+        font-size: 26px;
+        font-weight: 800;
+        text-align: center;
+        color: var(--primary-strong);
+        padding: 14px 8px;
+        margin: 4px 0;
+        border: 1px dashed var(--primary-border);
+        border-radius: 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .hold-btn {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 56px;
+        border: 2px solid var(--primary);
+        border-radius: 12px;
+        background: var(--card-bg);
+        color: var(--theme-text-strong);
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    .hold-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 0;
+        background: var(--primary-light);
+        border-right: 2px solid var(--primary);
+    }
+
+    .hold-label {
+        position: relative;
+    }
+
+    .order-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+        gap: 8px;
+        margin-top: 4px;
+    }
+
+    .order-grid button {
+        height: 52px;
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        background: var(--card-bg);
+        color: var(--text-color);
+        font-family: inherit;
+        font-size: 18px;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .order-grid button:hover {
+        border-color: var(--primary);
+    }
+
+    .order-grid button.done {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+        cursor: default;
+    }
+
+    .dlg-status {
+        min-height: 1.4em;
+        margin-top: 8px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text-muted);
+    }
+
+    .check-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .check-list label {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        background: var(--card-bg);
+        font-size: 14px;
+        line-height: 1.4;
+        cursor: pointer;
+    }
+
+    .check-list input {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+        accent-color: var(--primary);
+    }
+
+    .dlg-range {
+        width: 100%;
+        height: 32px;
+        accent-color: var(--primary);
+        cursor: pointer;
+    }
+
+    .range-legend {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+
     .confetti {
         position: fixed;
         inset: 0;
@@ -1124,10 +1249,22 @@
     var $editArea = document.getElementById('editArea');
     var $lockNote = document.getElementById('lockNote');
 
+    /** Kurzer Stand für die Auswahlliste: leer, in Arbeit, bereit, Ergebnis, entschieden. */
+    function dilemmaStatus(d) {
+        if (!d.categories.length) return 'noch leer';
+        var open = openCells(d).length;
+        if (open) return 'in Arbeit, ' + open + ' offen';
+        if (!d.submitted) return 'bereit zum Absenden';
+        var chosen = d.options.filter(function (o) { return o.id === d.chosen; })[0];
+        if (chosen) return 'entschieden: ' + optionName(d, chosen);
+        var leaders = topScores(computeScores(d).sort(function (a, b) { return b.score - a.score; }));
+        return 'Ergebnis: ' + (leaders.length > 1 ? 'Gleichstand' : optionName(d, leaders[0].opt));
+    }
+
     function renderDilemmaSelect() {
         $select.textContent = '';
         state.dilemmas.forEach(function (d, i) {
-            $select.appendChild(el('option', { value: d.id, text: dilemmaLabel(d, i), selected: d.id === state.current }));
+            $select.appendChild(el('option', { value: d.id, text: dilemmaLabel(d, i) + '  ·  ' + dilemmaStatus(d), selected: d.id === state.current }));
         });
     }
 
@@ -1429,6 +1566,7 @@
 
     function renderResult() {
         var d = cur();
+        renderDilemmaSelect();   // der Stand in der Auswahl hängt an denselben Daten
         $result.textContent = '';
 
         if (!d.categories.length) {
@@ -1624,19 +1762,175 @@
     // Der Weg zurück ist absichtlich lang: Wer so lange an den Werten dreht,
     // bis das Ergebnis passt, hat sich eigentlich schon entschieden. Deshalb
     // bietet jeder Schritt auch an, die gewünschte Option einfach zu nehmen.
+    // Welche Fragen und Hürden kommen, wird bei jedem Öffnen neu ausgelost.
 
     var $dialog = document.getElementById('changeDialog');
     var $dlgStep = document.getElementById('changeStep');
     var $dlgTitle = document.getElementById('changeTitle');
     var $dlgBody = document.getElementById('changeBody');
-    var CONFIRM_SENTENCE = 'Ich ändere die Werte, weil ich mich vertan habe – nicht, weil mir das Ergebnis nicht passt.';
-    var STEP_NO = { intro: 1, why: 2, gut: 2, feeling: 3, wish: 3, wait: 4, type: 5 };
-    var STEP_TOTAL = 5;
-    var WAIT_SECONDS = 10;
-    var waitTimer = null;
 
-    function lettersOnly(s) {
-        return s.toLowerCase().replace(/[^a-zäöüß]/g, '');
+    // Drei Aufgaben pro Durchgang (die Einleitung zählt nicht mit).
+    var REFLECTION_COUNT = 1;   // Fragen zum Bauchgefühl
+    var HURDLE_COUNT = 2;       // reine Fleißaufgaben
+
+    // Ähnliche Schritte stehen in einer Gruppe; pro Durchgang kommt aus jeder
+    // Gruppe höchstens einer, damit sich nichts wie eine Wiederholung anfühlt.
+    var REFLECTION_GROUPS = [
+        ['hope', 'coinflip', 'coin', 'gift'],         // worauf hoffst du?
+        ['regret', 'future', 'tonight'],              // wie fühlt es sich später an?
+        ['advice', 'smile', 'defend', 'secret'],      // was würden andere sagen?
+        ['speak', 'fairy', 'worst'],                  // Gefühl im Moment
+        ['why', 'scale', 'eliminate', 'quick']        // Blick aufs Ergebnis selbst
+    ];
+    var HURDLE_GROUPS = [
+        ['type', 'reverse', 'countback'],             // tippen
+        ['math', 'vowels', 'memo'],                   // rechnen und zählen
+        ['hold', 'clicks', 'order'],                  // klicken
+        ['wait'],
+        ['checks'],
+        ['slider'],
+        ['riddle']
+    ];
+
+    // Nachfragen, die mehrere Schritte auslösen können – je Durchgang nur einmal.
+    var FOLLOW_UPS = ['wish', 'mirror', 'gut', 'content'];
+
+    // Fragen, bei denen man eine Option nennt. Steht die schon als Ergebnis da,
+    // kommt eine Bestätigung, sonst das Angebot, sie einfach zu nehmen.
+    var OPTION_QUESTIONS = {
+        hope:   { title: 'Auf welche Option hast du gehofft, als das Ergebnis kam?', none: 'Auf keine – war mir egal' },
+        regret: { title: 'Ein Jahr später', text: 'Stell dir vor, es ist ein Jahr später. Bei welcher Option würdest du dich am meisten ärgern, sie nicht genommen zu haben?', none: 'Bei keiner' },
+        advice: { title: 'Was würdest du raten?', text: 'Jemand, der dir wichtig ist, steckt im selben Dilemma, hat genau so bewertet wie du und fragt dich um Rat. Was sagst du?', label: 'Nimm „%“.', none: 'Bewerte das lieber nochmal.' },
+        smile:  { title: 'Morgen erzählen', text: 'Morgen erzählst du jemandem, wofür du dich entschieden hast. Bei welcher Option erzählst du es mit einem Lächeln?', none: 'Bei keiner' },
+        future: { title: 'Zehn Jahre später', text: 'Du blickst in zehn Jahren auf heute zurück. Mit welcher Entscheidung bist du dann am zufriedensten?', none: 'Kann ich nicht sagen' },
+        fairy:  { title: 'Ein Wunsch frei', text: 'Eine gute Fee nimmt dir die Entscheidung ab und sorgt dafür, dass alles gut geht. Welche Option soll sie für dich nehmen?', none: 'Soll sie selbst entscheiden' },
+        speak:  { title: 'Laut aussprechen', text: 'Sag jede Option einmal halblaut: „Ich nehme …“. Bei welcher wird dir leichter ums Herz?', label: 'Ich nehme „%“.', none: 'Bei keiner' },
+        worst:  { title: 'Schlimmstenfalls', text: 'Stell dir bei jeder Option vor, es läuft so schlecht wie nur möglich. Welchen schlimmsten Fall hältst du am ehesten aus?', none: 'Alle gleich schlimm' },
+        secret: { title: 'Niemand erfährt es', text: 'Stell dir vor, niemand würde je erfahren, wofür du dich entscheidest. Welche Option nimmst du dann?', none: 'Ändert nichts' },
+        defend: { title: 'Verteidigen', text: 'Du musst deine Entscheidung vor der kritischsten Person verteidigen, die du kennst. Bei welcher Option fällt dir das am leichtesten?', none: 'Bei keiner' },
+        gift:   { title: 'Schon entschieden', text: 'Jemand hat heimlich schon für dich entschieden, und es gibt kein Zurück. Über welche Option würdest du dich freuen?', none: 'Über keine' },
+        tonight:{ title: 'Heute Nacht', text: 'Du musst dich bis heute Abend festlegen. Mit welcher Option schläfst du ruhiger?', none: 'Mit keiner' },
+        coinflip:{ title: 'Kopf oder Zahl', text: 'Du wirfst eine Münze, sie ist noch in der Luft. Auf welche Option hoffst du gerade?', none: 'Auf keine' }
+    };
+
+
+    // Antworten auf „Warum willst du ändern?“ – fünf davon werden gezeigt.
+    var WHY_ANSWERS = [
+        { text: 'Ich habe mich bei einer Bewertung vertan.' },
+        { text: 'Mir ist eine wichtige Kategorie eingefallen.' },
+        { text: 'Ich habe ein Gewicht falsch gesetzt.' },
+        { text: 'Ich habe neue Infos bekommen.' },
+        { text: 'Das Ergebnis passt mir nicht.', gut: 'mismatch' },
+        { text: 'Ich will nur mal schauen, was dann passiert.', gut: 'play' },
+        { text: 'Jemand hat mir etwas anderes geraten.', gut: 'others' },
+        { text: 'Es war so knapp, dem traue ich nicht.', gut: 'close' }
+    ];
+
+    var GUT_TEXTS = {
+        mismatch: ['Dann weißt du’s eigentlich schon', 'Wenn dir das Ergebnis nicht passt, hast du auf eine andere Option gehofft. Dieses Hoffen ist deine Antwort – dafür musst du keine Werte verbiegen.'],
+        play: ['Genau das soll hier nicht passieren', 'Ausprobieren, bis es passt, macht aus der Abwägung ein Wunschkonzert. Wenn dir eine Option im Kopf herumgeht, nimm sie einfach.'],
+        others: ['Wessen Entscheidung ist das?', 'Die Werte sind deine. Wenn du lieber dem Rat folgen willst, nimm einfach die Option, die dir geraten wurde – dafür musst du nichts verbiegen.'],
+        close: ['Knapp heißt: beides geht', 'Wenn es so knapp ist, ist keine der Optionen falsch. Nimm die, die sich besser anfühlt – das darfst du einfach.']
+    };
+
+    var INTROS = [
+        ['Werte nochmal ändern?', 'Kurz ehrlich: Wer so lange an den Werten dreht, bis das richtige Ergebnis rauskommt, hat sich längst entschieden – nur eben nicht hier.'],
+        ['Wirklich nochmal ran?', 'Wenn du jetzt an den Werten schraubst, bis es passt, rechnest du dir nur schön, was du eh schon willst.'],
+        ['Moment mal.', 'Das Ergebnis steht. Wer es nachträglich hinbiegt, hätte sich die Abwägung auch sparen können – und einfach entscheiden.']
+    ];
+
+    var RIDDLES = [
+        { q: 'Wie viele Beine hat eine Spinne?', a: ['8', 'acht'] },
+        { q: 'Welcher Wochentag kommt nach Mittwoch?', a: ['donnerstag'] },
+        { q: 'Welche Farbe entsteht, wenn man Blau und Gelb mischt?', a: ['grün'] },
+        { q: 'Wie viele Minuten hat eine Stunde?', a: ['60', 'sechzig'] },
+        { q: 'Wie heißt die Hauptstadt von Frankreich?', a: ['paris'] },
+        { q: 'Wie viele Monate haben 28 Tage?', a: ['12', 'zwölf', 'alle'] },
+        { q: 'Wie viele Seiten hat ein Würfel?', a: ['6', 'sechs'] },
+        { q: 'Welcher Monat hat die wenigsten Tage?', a: ['februar'] },
+        { q: 'Wie viele Stunden hat ein Tag?', a: ['24', 'vierundzwanzig'] },
+        { q: 'Welches Tier macht „Muh“?', a: ['kuh', 'rind'] },
+        { q: 'Was ist das Gegenteil von „heiß“?', a: ['kalt'] },
+        { q: 'Wie viele Finger hat eine Hand?', a: ['5', 'fünf'] }
+    ];
+
+    var LONG_WORDS = [
+        'Entscheidungsfreudigkeit', 'Abwägungsprozess', 'Bauchgefühlsentscheidung', 'Wahlmöglichkeiten',
+        'Unentschlossenheit', 'Zwickmühle', 'Qual der Wahl', 'Abenteuerlust', 'Gewissensfrage', 'Zukunftsaussichten'
+    ];
+
+    // Nur Buchstaben, Kommas und Punkte: lässt sich auf jeder Tastatur tippen.
+    var SENTENCES = [
+        'Ich ändere die Werte, weil ich mich vertan habe, und nicht, weil mir das Ergebnis nicht passt.',
+        'Ich drehe nicht so lange an den Werten, bis das richtige Ergebnis herauskommt.',
+        'Wenn ich auf ein bestimmtes Ergebnis hoffe, habe ich mich eigentlich schon entschieden.',
+        'Ehrliche Bewertungen sind mir wichtiger als ein schönes Ergebnis.',
+        'Ich bewerte neu, weil sich etwas geändert hat, und nicht, weil ich verloren habe.',
+        'Eine Abwägung ist kein Wunschkonzert.',
+        'Wer lange genug an den Werten dreht, bekommt jedes Ergebnis, das er will.',
+        'Ich gebe zu, dass ich eigentlich schon eine Lieblingsoption habe.',
+        'Mein Bauchgefühl darf mitentscheiden, meine Punkte aber nicht schummeln.',
+        'Ich bin mir bewusst, dass ich gerade einen Satz abtippe, statt mich zu entscheiden.',
+        'Zahlen helfen beim Denken, aber entscheiden muss ich selbst.',
+        'Auch eine knappe Entscheidung ist eine Entscheidung.'
+    ];
+
+    var CHECKS = [
+        'Ich habe mich bei mindestens einer Bewertung wirklich vertan.',
+        'Ich will nicht nur ein anderes Ergebnis sehen.',
+        'Ich ändere danach nicht wieder so lange, bis es passt.',
+        'Ich weiß, dass ich mich auch einfach entscheiden könnte.',
+        'Mir ist klar, dass das hier absichtlich umständlich ist.',
+        'Ich habe kurz an die Option gedacht, die ich eigentlich will.',
+        'Ich bewerte gleich ehrlich und nicht taktisch.',
+        'Ich lasse jede Kategorie so wichtig, wie sie mir wirklich ist.',
+        'Ich akzeptiere das neue Ergebnis, auch wenn es wieder nicht passt.',
+        'Ich habe die Fragen hier nicht einfach weggeklickt.',
+        'Ich verspreche, mich danach wirklich zu entscheiden.',
+        'Mir ist klar, dass ich auch einfach „Ich weiß schon, was ich will“ drücken könnte.'
+    ];
+
+    var WAIT_THOUGHTS = [
+        'Denk dabei an die Option, die du dir am meisten wünschst.',
+        'Stell dir vor, du hättest dich schon entschieden. Für welche Option?',
+        'Einmal tief ein- und ausatmen. Dann noch einmal.',
+        'Achte darauf, welche Option dir zuerst in den Sinn kommt.',
+        'Schau kurz aus dem Fenster und lass die Gedanken wandern.',
+        'Stell dir vor, du erzählst jemandem von deiner Entscheidung. Welche erzählst du?',
+        'Schließ die Augen und hör, welche Option leiser wird.'
+    ];
+
+    var plan = [];
+    var planPos = 0;
+    var followUpsSeen = {};
+    var stepCleanup = null;
+
+    function randInt(min, max) {
+        return min + Math.floor(Math.random() * (max - min + 1));
+    }
+
+    function pickOne(list) {
+        return list[Math.floor(Math.random() * list.length)];
+    }
+
+    function shuffled(list) {
+        var a = list.slice();
+        for (var i = a.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+    }
+
+    /** Für Tipp-Aufgaben: Groß/klein, Satzzeichen und Umlaut-Schreibweise egal. */
+    function normalized(s) {
+        return s.toLowerCase()
+            .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+            .replace(/[^a-z0-9]/g, '');
+    }
+
+    function preventDefault(e) {
+        e.preventDefault();
     }
 
     function dlgButton(text, cls, onclick, disabled) {
@@ -1647,116 +1941,490 @@
         return el('button', { type: 'button', class: 'choice', onclick: onclick, 'aria-current': current ? 'true' : undefined }, content);
     }
 
-    function optionChoice(d, opt, onclick, current) {
+    function optionChoice(d, opt, onclick, current, text) {
         return choice([
             el('span', { class: 'option-dot', style: 'background:' + optionColor(d.options.indexOf(opt)) }),
-            optionName(d, opt)
+            text || optionName(d, opt)
         ], onclick, current);
     }
 
+    /** Eingabefeld für Tipp-Aufgaben: ohne Einfügen, Enter löst „Weiter“ aus. */
+    function answerInput(label, isRight, nextBtn, inputmode) {
+        var input = el('input', {
+            type: 'text',
+            autocomplete: 'off',
+            spellcheck: 'false',
+            inputmode: inputmode,
+            'aria-label': label,
+            onpaste: preventDefault,
+            ondrop: preventDefault,
+            oninput: function () { nextBtn.disabled = !isRight(input.value); },
+            onkeydown: function (e) { if (e.key === 'Enter' && !nextBtn.disabled) nextBtn.click(); }
+        });
+        return input;
+    }
+
+    /** Was gerade als Ergebnis dasteht: die selbst gewählte Option oder die vorne in der Rechnung. */
+    function shownResult(d) {
+        if (d.chosen) return d.options.filter(function (o) { return o.id === d.chosen; });
+        return topScores(computeScores(d).sort(function (a, b) { return b.score - a.score; }))
+            .map(function (s) { return s.opt; });
+    }
+
+    function runCleanup() {
+        if (stepCleanup) stepCleanup();
+        stepCleanup = null;
+    }
+
     function openChangeDialog() {
-        showStep('intro');
+        plan = ['intro'].concat(
+            shuffled(REFLECTION_GROUPS).slice(0, REFLECTION_COUNT).map(pickOne),
+            shuffled(HURDLE_GROUPS).slice(0, HURDLE_COUNT).map(pickOne)
+        );
+        planPos = 0;
+        followUpsSeen = {};
+        showStep(plan[0]);
         $dialog.showModal();
         $dlgTitle.focus();
     }
 
+    function nextStep() {
+        planPos++;
+        showStep(planPos < plan.length ? plan[planPos] : 'done');
+    }
+
+    // Das close-Ereignis kommt verzögert – wurde der Dialog inzwischen neu
+    // geöffnet, gehören laufende Timer schon zum neuen Durchgang.
     $dialog.addEventListener('close', function () {
-        clearInterval(waitTimer);
-        waitTimer = null;
+        if (!$dialog.open) runCleanup();
     });
 
     function showStep(name, arg) {
-        clearInterval(waitTimer);
-        waitTimer = null;
+        if (FOLLOW_UPS.indexOf(name) >= 0) {
+            if (followUpsSeen[name]) { nextStep(); return; }
+            followUpsSeen[name] = true;
+        }
+        runCleanup();
         var d = cur();
         var keep = function () { return dlgButton('Ergebnis behalten', 'btn-ghost', function () { $dialog.close(); }); };
         var know = function () { return dlgButton('Ich weiß schon, was ich will', 'btn-ghost', function () { showStep('pick'); }); };
         var spacer = function () { return el('span', { class: 'spacer' }); };
+        var text = function (t) { return el('p', { class: 'dlg-text', text: t }); };
         var title = '';
         var parts = [];
         var actions = [];
         var focusEl = null;
+        var next, input;
+
+        // Option genannt: steht sie schon als Ergebnis da, Bestätigung, sonst Angebot, sie zu nehmen.
+        var offer = function (o) { return function () { showStep(shownResult(d).indexOf(o) >= 0 ? 'mirror' : 'wish', o); }; };
 
         if (name === 'intro') {
-            title = 'Werte nochmal ändern?';
-            parts.push(el('p', { class: 'dlg-text', text: 'Kurz ehrlich: Wer so lange an den Werten dreht, bis das richtige Ergebnis rauskommt, hat sich längst entschieden – nur eben nicht hier.' }));
-            parts.push(el('p', { class: 'dlg-text', text: 'Bevor die Werte wieder frei sind, kommen deshalb ein paar Fragen. Absichtlich ein paar zu viele.' }));
-            actions = [keep(), know(), spacer(), dlgButton('Trotzdem ändern →', 'btn-primary', function () { showStep('why'); })];
+            var intro = pickOne(INTROS);
+            title = intro[0];
+            parts.push(text(intro[1]));
+            parts.push(text('Bevor die Werte wieder frei sind, kommen deshalb drei Aufgaben. Absichtlich umständlich, und jedes Mal andere.'));
+            actions = [keep(), know(), spacer(), dlgButton('Trotzdem ändern →', 'btn-primary', nextStep)];
+
+        // ----- Fragen zum Bauchgefühl -----
+
+        } else if (OPTION_QUESTIONS[name]) {
+            var oq = OPTION_QUESTIONS[name];
+            title = oq.title;
+            if (oq.text) parts.push(text(oq.text));
+            parts.push(el('div', { class: 'choice-list' }, d.options.map(function (o) {
+                return optionChoice(d, o, offer(o), false, oq.label ? oq.label.replace('%', optionName(d, o)) : null);
+            }).concat([choice([oq.none], nextStep)])));
+            actions = [keep(), know()];
         } else if (name === 'why') {
             title = 'Warum willst du ändern?';
-            parts.push(el('div', { class: 'choice-list' }, [
-                choice(['Ich habe mich bei einer Bewertung vertan.'], function () { showStep('feeling'); }),
-                choice(['Mir ist eine wichtige Kategorie eingefallen.'], function () { showStep('feeling'); }),
-                choice(['Das Ergebnis passt mir nicht.'], function () { showStep('gut', 'mismatch'); }),
-                choice(['Ich will nur mal schauen, was dann passiert.'], function () { showStep('gut', 'play'); })
-            ]));
+            parts.push(el('div', { class: 'choice-list' }, shuffled(WHY_ANSWERS).slice(0, 5).map(function (w) {
+                return choice([w.text], w.gut ? function () { showStep('gut', w.gut); } : nextStep);
+            })));
             actions = [keep(), know()];
         } else if (name === 'gut') {
-            title = arg === 'play' ? 'Genau das soll hier nicht passieren' : 'Dann weißt du’s eigentlich schon';
-            parts.push(el('p', { class: 'dlg-text', text: arg === 'play'
-                ? 'Ausprobieren, bis es passt, macht aus der Abwägung ein Wunschkonzert. Wenn dir eine Option im Kopf herumgeht, nimm sie einfach.'
-                : 'Wenn dir das Ergebnis nicht passt, hast du auf eine andere Option gehofft. Dieses Hoffen ist deine Antwort – dafür musst du keine Werte verbiegen.' }));
+            title = GUT_TEXTS[arg][0];
+            parts.push(text(GUT_TEXTS[arg][1]));
             actions = [keep(), spacer(),
-                dlgButton('Nein, ich will wirklich ändern', 'btn-ghost', function () { showStep('feeling'); }),
+                dlgButton('Nein, ich will wirklich ändern', 'btn-ghost', nextStep),
                 dlgButton('Gewünschtes Ergebnis wählen', 'btn-primary', function () { showStep('pick'); })];
-        } else if (name === 'feeling') {
-            title = 'Auf welche Option hast du gehofft, als das Ergebnis kam?';
-            // Was gerade als Ergebnis dasteht: die selbst gewählte Option oder die vorne in der Rechnung.
-            var shown = d.chosen
-                ? d.options.filter(function (o) { return o.id === d.chosen; })
-                : topScores(computeScores(d).sort(function (a, b) { return b.score - a.score; })).map(function (s) { return s.opt; });
-            var list = d.options.map(function (o) {
-                return optionChoice(d, o, function () { showStep(shown.indexOf(o) >= 0 ? 'wait' : 'wish', o); });
+        } else if (name === 'quick') {
+            var quickLeft = 4;
+            title = 'Schnell!';
+            parts.push(text('Ohne nachzudenken: Welche Option? Du hast ' + quickLeft + ' Sekunden.'));
+            var quickCounter = el('div', { class: 'countdown', text: String(quickLeft) });
+            var quickChoices = d.options.map(function (o) { return optionChoice(d, o, offer(o)); });
+            parts.push(quickCounter, el('div', { class: 'choice-list' }, quickChoices));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            actions = [keep(), know(), spacer(), next];
+            var quickTimer = setInterval(function () {
+                quickLeft--;
+                quickCounter.textContent = String(Math.max(quickLeft, 0));
+                if (quickLeft > 0) return;
+                clearInterval(quickTimer);
+                quickChoices.forEach(function (c) { c.disabled = true; });
+                quickCounter.textContent = 'Zu langsam';
+                next.disabled = false;
+                next.focus();
+            }, 1000);
+            stepCleanup = function () { clearInterval(quickTimer); };
+        } else if (name === 'scale') {
+            var shownNow = shownResult(d);
+            title = shownNow.length === 1
+                ? 'Wie zufrieden bist du mit „' + optionName(d, shownNow[0]) + '“ als Ergebnis?'
+                : 'Wie zufrieden bist du mit dem Ergebnis?';
+            var scaleValue = el('div', { class: 'countdown', text: '5' });
+            var scale = el('input', {
+                type: 'range', min: '0', max: '10', step: '1', value: '5',
+                class: 'dlg-range',
+                'aria-label': 'Zufriedenheit von 0 bis 10',
+                oninput: function () { scaleValue.textContent = scale.value; }
             });
-            list.push(choice(['Auf keine – war mir egal'], function () { showStep('wait'); }));
-            parts.push(el('div', { class: 'choice-list' }, list));
+            parts.push(scaleValue, scale,
+                el('div', { class: 'range-legend', 'aria-hidden': 'true' }, [el('span', { text: '0 gar nicht' }), el('span', { text: '10 total' })]));
+            actions = [keep(), know(), spacer(), dlgButton('Weiter →', 'btn-primary', function () {
+                var v = Number(scale.value);
+                var others = d.options.filter(function (o) { return shownNow.indexOf(o) < 0; });
+                if (v >= 7) showStep('content');
+                else if (v <= 3 && others.length === 1) showStep('wish', others[0]);
+                else if (v <= 3) showStep('gut', 'mismatch');
+                else nextStep();
+            })];
+        } else if (name === 'content') {
+            title = 'Dann lass es doch so';
+            parts.push(text('Du bist mit dem Ergebnis eigentlich zufrieden. Wozu dann die Werte ändern?'));
+            actions = [dlgButton('Trotzdem weiter', 'btn-ghost', nextStep), spacer(),
+                dlgButton('Ergebnis behalten', 'btn-primary', function () { $dialog.close(); })];
+        } else if (name === 'eliminate') {
+            var remaining = arg || d.options.slice();
+            title = arg ? 'Und noch eine' : 'Ausschlussverfahren';
+            parts.push(text('Streich eine Option, die du ganz sicher nicht willst.'));
+            parts.push(el('div', { class: 'choice-list' }, remaining.map(function (o) {
+                return optionChoice(d, o, function () {
+                    var rest = remaining.filter(function (x) { return x !== o; });
+                    if (rest.length === 1) offer(rest[0])();
+                    else showStep('eliminate', rest);
+                }, false, '„' + optionName(d, o) + '“ streichen');
+            }).concat([choice(['Ich kann keine streichen'], nextStep)])));
             actions = [keep(), know()];
+        } else if (name === 'mirror') {
+            title = 'Dann passt das Ergebnis doch';
+            parts.push(text('„' + optionName(d, arg) + '“ steht schon als Ergebnis da – und genau dafür hast du dich gerade ausgesprochen.'));
+            actions = [dlgButton('Trotzdem weiter', 'btn-ghost', nextStep), spacer(),
+                dlgButton('Ergebnis behalten', 'btn-primary', function () { $dialog.close(); })];
+        } else if (name === 'coin') {
+            if (!arg) {
+                title = 'Das Los entscheidet';
+                parts.push(text('Lass den Zufall eine Option ziehen. Wichtig ist nicht, was rauskommt, sondern was du in dem Moment fühlst.'));
+                var lot = el('div', { class: 'lot', text: '?' });
+                parts.push(lot);
+                var drawBtn = dlgButton('Los ziehen', 'btn-primary', function () {
+                    drawBtn.disabled = true;
+                    var spins = 0;
+                    var winner = pickOne(d.options);
+                    var spin = setInterval(function () {
+                        spins++;
+                        lot.textContent = optionName(d, d.options[spins % d.options.length]);
+                        if (spins >= 16) {
+                            clearInterval(spin);
+                            stepCleanup = null;
+                            showStep('coin', winner);
+                        }
+                    }, 90);
+                    stepCleanup = function () { clearInterval(spin); };
+                });
+                actions = [keep(), know(), spacer(), drawBtn];
+            } else {
+                var drawn = optionName(d, arg);
+                title = 'Das Los sagt: „' + drawn + '“';
+                parts.push(text('Was war dein allererster Gedanke?'));
+                var others = d.options.filter(function (o) { return o !== arg; });
+                parts.push(el('div', { class: 'choice-list' }, [
+                    choice(['Erleichtert – passt doch.'], offer(arg)),
+                    choice(['Enttäuscht – ich wollte was anderes.'], others.length === 1 ? offer(others[0]) : function () { showStep('pick'); }),
+                    choice(['Ganz egal.'], nextStep)
+                ]));
+                actions = [keep(), know()];
+            }
         } else if (name === 'wish') {
             var wished = optionName(d, arg);
-            title = 'Du hast auf „' + wished + '“ gehofft';
-            parts.push(el('p', { class: 'dlg-text', text: 'Dann ist „' + wished + '“ vermutlich deine Entscheidung. Soll sie als Ergebnis dastehen?' }));
+            title = 'Klingt nach „' + wished + '“';
+            parts.push(text('Dann ist „' + wished + '“ vermutlich längst deine Entscheidung. Soll sie als Ergebnis dastehen?'));
             actions = [keep(), spacer(),
-                dlgButton('Nein, weiter zum Ändern', 'btn-ghost', function () { showStep('wait'); }),
+                dlgButton('Nein, weiter zum Ändern', 'btn-ghost', nextStep),
                 dlgButton('„' + wished + '“ nehmen', 'btn-primary', function () { chooseOption(arg); })];
+
+        // ----- Fleißaufgaben -----
+
         } else if (name === 'wait') {
+            var left = randInt(10, 20);
             title = 'Kurz durchatmen';
-            parts.push(el('p', { class: 'dlg-text', text: 'Zehn Sekunden Pause. Denk dabei an die Option, die du dir am meisten wünschst.' }));
-            var left = WAIT_SECONDS;
-            var counter = el('div', { class: 'countdown', 'aria-live': 'off', text: String(left) });
+            parts.push(text(left + ' Sekunden Pause. ' + pickOne(WAIT_THOUGHTS)));
+            var counter = el('div', { class: 'countdown', text: String(left) });
             parts.push(counter);
-            var next = dlgButton('Weiter →', 'btn-primary', function () { showStep('type'); }, true);
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
             actions = [keep(), know(), spacer(), next];
-            waitTimer = setInterval(function () {
+            var timer = setInterval(function () {
                 left--;
                 counter.textContent = String(Math.max(left, 0));
                 if (left <= 0) {
-                    clearInterval(waitTimer);
-                    waitTimer = null;
+                    clearInterval(timer);
                     counter.textContent = '✓';
                     next.disabled = false;
                     next.focus();
                 }
             }, 1000);
+            stepCleanup = function () { clearInterval(timer); };
         } else if (name === 'type') {
-            title = 'Letzte Hürde';
-            parts.push(el('p', { class: 'dlg-text', text: 'Zum Freigeben bitte diesen Satz abtippen (Einfügen geht nicht):' }));
-            parts.push(el('div', { class: 'sentence', text: CONFIRM_SENTENCE }));
-            var unlock = dlgButton('Werte freigeben', 'btn-primary', unlockDilemma, true);
-            var input = el('input', {
-                type: 'text',
-                autocomplete: 'off',
-                spellcheck: 'false',
-                'aria-label': 'Satz zur Bestätigung',
-                onpaste: function (e) { e.preventDefault(); },
-                ondrop: function (e) { e.preventDefault(); },
-                oninput: function () { unlock.disabled = lettersOnly(input.value) !== lettersOnly(CONFIRM_SENTENCE); }
-            });
+            var sentence = pickOne(SENTENCES);
+            title = 'Abtippen';
+            parts.push(text('Tipp diesen Satz ab. Einfügen geht nicht – Groß- und Kleinschreibung und Satzzeichen sind aber egal.'));
+            parts.push(el('div', { class: 'sentence', text: sentence }));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Satz abtippen', function (v) { return normalized(v) === normalized(sentence); }, next);
             parts.push(input);
-            actions = [keep(), know(), spacer(), unlock];
+            actions = [keep(), know(), spacer(), next];
             focusEl = input;
+        } else if (name === 'math') {
+            var task = pickOne([
+                function () { var a = randInt(13, 29), b = randInt(6, 9); return [a + ' × ' + b, a * b]; },
+                function () { var a = randInt(17, 89), b = randInt(17, 89), c = randInt(17, 89); return [a + ' + ' + b + ' + ' + c, a + b + c]; },
+                function () { var a = randInt(120, 250), b = randInt(37, 99); return [a + ' − ' + b, a - b]; },
+                function () { var b = randInt(6, 9), q = randInt(12, 25); return [(b * q) + ' : ' + b, q]; }
+            ])();
+            title = 'Kopfrechnen';
+            parts.push(text('Damit du kurz an etwas anderes denkst als an das Ergebnis:'));
+            parts.push(el('div', { class: 'sentence', text: 'Was ist ' + task[0] + '?' }));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Ergebnis', function (v) { return v.trim() === String(task[1]); }, next, 'numeric');
+            parts.push(input);
+            actions = [keep(), know(), spacer(), next];
+            focusEl = input;
+        } else if (name === 'reverse') {
+            var words = d.options.map(function (o) { return optionName(d, o); })
+                .filter(function (n) { return normalized(n).length >= 4; });
+            var word = words.length ? pickOne(words) : 'Entscheidung';
+            var reversed = Array.from(word).reverse().join('');
+            title = 'Rückwärts';
+            parts.push(text('Schreib das hier rückwärts. Groß- und Kleinschreibung ist egal.'));
+            parts.push(el('div', { class: 'sentence', text: word }));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Rückwärts geschrieben', function (v) { return normalized(v) === normalized(reversed); }, next);
+            parts.push(input);
+            actions = [keep(), know(), spacer(), next];
+            focusEl = input;
+        } else if (name === 'hold') {
+            var holdMs = randInt(5, 9) * 1000;
+            var startT = null;
+            var holdTimer = null;
+            var held = false;
+            title = 'Festhalten';
+            parts.push(text('Halte den Knopf gedrückt, bis er ganz voll ist. Wer loslässt, fängt von vorn an.'));
+            var fill = el('span', { class: 'hold-fill' });
+            var holdLabel = el('span', { class: 'hold-label', text: 'Gedrückt halten' });
+            var tick = function () {
+                var p = Math.min(1, (performance.now() - startT) / holdMs);
+                fill.style.width = (p * 100) + '%';
+                if (p < 1) return;
+                clearInterval(holdTimer);
+                held = true;
+                holdLabel.textContent = 'Geschafft ✓';
+                next.disabled = false;
+            };
+            var begin = function () {
+                if (held || startT !== null) return;
+                startT = performance.now();
+                holdTimer = setInterval(tick, 40);
+            };
+            var stop = function () {
+                if (held) return;
+                clearInterval(holdTimer);
+                startT = null;
+                fill.style.width = '0';
+            };
+            var isHoldKey = function (e) { return e.key === ' ' || e.key === 'Enter'; };
+            var holdBtn = el('button', {
+                type: 'button',
+                class: 'hold-btn',
+                onpointerdown: function (e) { e.preventDefault(); begin(); },
+                onpointerup: stop,
+                onpointerleave: stop,
+                onpointercancel: stop,
+                oncontextmenu: preventDefault,
+                onkeydown: function (e) { if (isHoldKey(e)) { e.preventDefault(); if (!e.repeat) begin(); } },
+                onkeyup: function (e) { if (isHoldKey(e)) { e.preventDefault(); stop(); } },
+                onblur: stop
+            }, [fill, holdLabel]);
+            parts.push(holdBtn);
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            actions = [keep(), know(), spacer(), next];
+            stepCleanup = function () { clearInterval(holdTimer); };
+        } else if (name === 'order') {
+            var n = randInt(6, 9);
+            var orderKind = pickOne(['up', 'down', 'abc']);
+            var sequence = Array.from({ length: n }, function (_, i) {
+                return orderKind === 'abc' ? 'ABCDEFGHI'.charAt(i) : String(orderKind === 'down' ? n - i : i + 1);
+            });
+            var expected = 0;
+            title = 'Der Reihe nach';
+            parts.push(text((orderKind === 'abc' ? 'Klick die Buchstaben von A bis ' + sequence[n - 1] + ' der Reihe nach an.'
+                : orderKind === 'down' ? 'Klick die Zahlen von ' + n + ' runter bis 1 an.'
+                : 'Klick die Zahlen von 1 bis ' + n + ' der Reihe nach an.') + ' Ein Fehler, und es geht von vorn los.'));
+            var status = el('div', { class: 'dlg-status', 'aria-live': 'polite' });
+            var grid = el('div', { class: 'order-grid' });
+            shuffled(sequence).forEach(function (item) {
+                var cell = el('button', {
+                    type: 'button',
+                    text: item,
+                    onclick: function () {
+                        if (cell.classList.contains('done')) return;
+                        if (item !== sequence[expected]) {
+                            expected = 0;
+                            grid.querySelectorAll('button').forEach(function (x) { x.classList.remove('done'); });
+                            status.textContent = 'Falsch – nochmal von vorn.';
+                            return;
+                        }
+                        cell.classList.add('done');
+                        status.textContent = '';
+                        expected++;
+                        if (expected >= n) {
+                            status.textContent = 'Geschafft ✓';
+                            next.disabled = false;
+                            next.focus();
+                        }
+                    }
+                });
+                grid.appendChild(cell);
+            });
+            parts.push(grid, status);
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            actions = [keep(), know(), spacer(), next];
+        } else if (name === 'checks') {
+            title = 'Ehrlich abhaken';
+            parts.push(text('Weiter geht es erst, wenn alles abgehakt ist.'));
+            var boxes = [];
+            var updateChecks = function () {
+                next.disabled = !boxes.every(function (x) { return x.checked; });
+            };
+            parts.push(el('div', { class: 'check-list' }, shuffled(CHECKS).slice(0, 4).map(function (t) {
+                var box = el('input', { type: 'checkbox', onchange: updateChecks });
+                boxes.push(box);
+                return el('label', {}, [box, el('span', { text: t })]);
+            })));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            actions = [keep(), know(), spacer(), next];
+        } else if (name === 'slider') {
+            var target = randInt(3, 97);
+            while (Math.abs(target - 50) < 8) target = randInt(3, 97);
+            title = 'Feinmotorik';
+            parts.push(text('Stell den Regler auf genau ' + target + '. Den aktuellen Wert siehst du nicht – nur, ob du zu hoch oder zu niedrig liegst.'));
+            var sliderHint = el('div', { class: 'dlg-status', 'aria-live': 'polite', text: 'Schieb mal.' });
+            var slider = el('input', {
+                type: 'range', min: '0', max: '100', step: '1', value: '50',
+                class: 'dlg-range',
+                'aria-label': 'Regler auf ' + target + ' stellen',
+                oninput: function () {
+                    var diff = Number(slider.value) - target;
+                    var dist = Math.abs(diff);
+                    var dir = diff > 0 ? 'zu hoch' : 'zu niedrig';
+                    sliderHint.textContent = dist === 0 ? 'Genau ✓' : dist > 20 ? 'Viel ' + dir + '.' : dist > 5 ? 'Etwas ' + dir + '.' : 'Ganz knapp ' + dir + '.';
+                    next.disabled = dist !== 0;
+                }
+            });
+            parts.push(slider, sliderHint);
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            actions = [keep(), know(), spacer(), next];
+        } else if (name === 'clicks') {
+            var clicksNeeded = randInt(25, 45);
+            var clicks = 0;
+            title = 'Fleißarbeit';
+            parts.push(text('Klick den Knopf ' + clicksNeeded + '-mal. Einfach so.'));
+            var clickLabel = el('span', { class: 'hold-label', text: '0 / ' + clicksNeeded });
+            var clickBtn = el('button', {
+                type: 'button',
+                class: 'hold-btn',
+                onclick: function () {
+                    if (clicks >= clicksNeeded) return;
+                    clicks++;
+                    clickFill.style.width = (clicks / clicksNeeded * 100) + '%';
+                    clickLabel.textContent = clicks >= clicksNeeded ? 'Geschafft ✓' : clicks + ' / ' + clicksNeeded;
+                    if (clicks >= clicksNeeded) next.disabled = false;
+                }
+            });
+            var clickFill = el('span', { class: 'hold-fill' });
+            clickBtn.appendChild(clickFill);
+            clickBtn.appendChild(clickLabel);
+            parts.push(clickBtn);
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            actions = [keep(), know(), spacer(), next];
+        } else if (name === 'memo') {
+            var digits = '';
+            for (var di = 0; di < 6; di++) digits += String(randInt(0, 9));
+            title = 'Merken';
+            parts.push(text('Merk dir diese Zahl. In vier Sekunden ist sie weg.'));
+            var memoBox = el('div', { class: 'lot', text: digits.replace(/(\d{3})/, '$1 ') });
+            parts.push(memoBox);
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Gemerkte Zahl', function (v) { return v.replace(/\D/g, '') === digits; }, next, 'numeric');
+            input.disabled = true;
+            parts.push(input);
+            actions = [keep(), know(), dlgButton('Neue Zahl', 'btn-ghost', function () { showStep('memo'); }), spacer(), next];
+            var memoTimer = setTimeout(function () {
+                memoBox.textContent = '••• •••';
+                input.disabled = false;
+                input.focus();
+            }, 4000);
+            stepCleanup = function () { clearTimeout(memoTimer); };
+        } else if (name === 'riddle') {
+            var riddle = pickOne(RIDDLES);
+            title = 'Rätsel';
+            parts.push(text('Eine kleine Frage zwischendurch:'));
+            parts.push(el('div', { class: 'sentence', text: riddle.q }));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Antwort', function (v) {
+                var given = normalized(v);
+                return riddle.a.some(function (ans) {
+                    var want = normalized(ans);
+                    // Bei Wörtern darf ein Artikel davor stehen („die Kuh“).
+                    return given === want || (/^[a-z]{3,}$/.test(want) && given.slice(-want.length) === want && given.length <= want.length + 5);
+                });
+            }, next);
+            parts.push(input);
+            actions = [keep(), know(), spacer(), next];
+            focusEl = input;
+        } else if (name === 'vowels') {
+            var longWord = pickOne(LONG_WORDS);
+            var vowelCount = (longWord.toLowerCase().match(/[aeiouäöü]/g) || []).length;
+            title = 'Vokale zählen';
+            parts.push(text('Wie viele Vokale (a, e, i, o, u, ä, ö, ü) stecken hierin?'));
+            parts.push(el('div', { class: 'sentence', text: longWord }));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Anzahl Vokale', function (v) { return v.trim() === String(vowelCount); }, next, 'numeric');
+            parts.push(input);
+            actions = [keep(), know(), spacer(), next];
+            focusEl = input;
+        } else if (name === 'countback') {
+            var from = randInt(12, 20);
+            var countdownList = Array.from({ length: from }, function (_, i) { return String(from - i); });
+            title = 'Runterzählen';
+            parts.push(text('Schreib die Zahlen von ' + from + ' runter bis 1, mit Leerzeichen dazwischen. Einfügen geht nicht.'));
+            next = dlgButton('Weiter →', 'btn-primary', nextStep, true);
+            input = answerInput('Zahlen rückwärts', function (v) {
+                return v.trim().split(/[\s,;.]+/).join(' ') === countdownList.join(' ');
+            }, next);
+            parts.push(input);
+            actions = [keep(), know(), spacer(), next];
+            focusEl = input;
+
+        // ----- Ende -----
+
+        } else if (name === 'done') {
+            title = 'Geschafft';
+            parts.push(text('Du hast dich durch alle drei Aufgaben gekämpft. Wenn du die Werte freigibst, verschwindet das Ergebnis, bis du neu absendest.'));
+            actions = [keep(), know(), spacer(), dlgButton('Werte freigeben', 'btn-primary', unlockDilemma)];
         } else if (name === 'pick') {
             title = 'Was willst du?';
-            parts.push(el('p', { class: 'dlg-text', text: 'Wähl die Option, die du haben willst. Sie steht dann als Ergebnis da – ohne Rechnung, ohne Umweg.' }));
+            parts.push(text('Wähl die Option, die du haben willst. Sie steht dann als Ergebnis da – ohne Rechnung, ohne Umweg.'));
             var picks = d.options.map(function (o) {
                 return optionChoice(d, o, function () { chooseOption(o); }, d.chosen === o.id);
             });
@@ -1765,7 +2433,7 @@
             actions = [dlgButton('Zurück zum Ergebnis', 'btn-ghost', function () { $dialog.close(); })];
         }
 
-        $dlgStep.textContent = STEP_NO[name] ? 'Schritt ' + STEP_NO[name] + ' von ' + STEP_TOTAL : '';
+        $dlgStep.textContent = name === 'pick' || name === 'done' || planPos === 0 ? '' : 'Aufgabe ' + planPos + ' von ' + (plan.length - 1);
         $dlgTitle.textContent = title;
         $dlgBody.textContent = '';
         parts.forEach(function (p) { $dlgBody.appendChild(p); });
