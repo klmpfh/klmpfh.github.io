@@ -622,6 +622,240 @@
         color: var(--text-muted);
         margin-top: 10px;
     }
+
+    /* ---------- Absenden & Sperre ---------- */
+
+    .btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+        filter: none;
+    }
+
+    .btn-big {
+        font-size: 15px;
+        padding: 12px 22px;
+    }
+
+    fieldset.edit-area {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+    }
+
+    .edit-area:disabled .add-row,
+    .edit-area:disabled .btn-icon,
+    .edit-area:disabled .mode-switch {
+        display: none;
+    }
+
+    .edit-area:disabled input,
+    .edit-area:disabled select {
+        cursor: default;
+    }
+
+    .edit-area:disabled input[type="text"],
+    .edit-area:disabled select {
+        color: var(--text-color);
+        -webkit-text-fill-color: var(--text-color);
+        opacity: 1;
+    }
+
+    .lock-note {
+        background: var(--primary-light);
+        border: 1px solid var(--primary-border);
+        color: var(--primary-strong);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.45;
+        margin-bottom: 18px;
+    }
+
+    .submit-box {
+        text-align: center;
+        padding: 22px 14px;
+        border: 1px dashed var(--primary-border);
+        border-radius: 10px;
+        background: var(--primary-light);
+    }
+
+    .submit-box p {
+        font-size: 13.5px;
+        line-height: 1.5;
+        margin-bottom: 14px;
+        color: var(--text-color);
+    }
+
+    .verdict .option-dot {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin-right: 8px;
+        vertical-align: 1px;
+    }
+
+    .verdict.chosen {
+        font-size: 22px;
+    }
+
+    .calc-details {
+        margin-top: 16px;
+        border-top: 1px solid var(--border-color);
+        padding-top: 12px;
+    }
+
+    .calc-details summary {
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text-muted);
+        margin-bottom: 12px;
+    }
+
+    .change-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border-color);
+    }
+
+    .change-row span {
+        font-size: 12.5px;
+        color: var(--text-muted);
+    }
+
+    /* ---------- Dialog „Werte ändern“ ---------- */
+
+    dialog {
+        margin: auto;   /* reset.css nimmt <dialog> sonst die Zentrierung */
+        border: 1px solid var(--border-color);
+        border-top: 3px solid var(--primary);
+        border-radius: 14px;
+        background: var(--container-bg);
+        color: var(--text-color);
+        padding: 20px;
+        width: min(520px, calc(100vw - 24px));
+        max-height: calc(100vh - 24px);
+        box-shadow: var(--theme-shadow);
+    }
+
+    dialog::backdrop {
+        background: rgba(0, 0, 0, 0.45);
+    }
+
+    dialog h2 {
+        font-size: 18px;
+        margin-bottom: 12px;
+        color: var(--theme-text-strong);
+        line-height: 1.35;
+    }
+
+    #changeTitle:focus {
+        outline: none;
+    }
+
+    body:has(dialog[open]) {
+        overflow: hidden;
+    }
+
+    .dlg-step {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--text-muted);
+        margin-bottom: 6px;
+    }
+
+    .dlg-text {
+        font-size: 14px;
+        line-height: 1.5;
+        margin-bottom: 10px;
+    }
+
+    .dlg-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 18px;
+    }
+
+    .dlg-actions .spacer {
+        flex: 1;
+    }
+
+    .choice-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 4px;
+    }
+
+    .choice {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        text-align: left;
+        padding: 11px 14px;
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        background: var(--card-bg);
+        color: var(--text-color);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+    }
+
+    .choice:hover,
+    .choice:focus-visible {
+        border-color: var(--primary);
+        background: var(--primary-light);
+    }
+
+    .choice[aria-current="true"] {
+        border-color: var(--primary);
+    }
+
+    .countdown {
+        font-size: 56px;
+        font-weight: 800;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        color: var(--primary-strong);
+        margin: 8px 0;
+    }
+
+    .sentence {
+        border-left: 3px solid var(--primary);
+        background: var(--card-bg);
+        border-radius: 0 8px 8px 0;
+        padding: 8px 12px;
+        margin: 4px 0 12px;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.45;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .confetti {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 10000;
+    }
 </style>
 </head>
 <body>
@@ -649,6 +883,9 @@
         </div>
     </section>
 
+    <div class="lock-note" id="lockNote" hidden>🔒 Abgeschickt – Optionen und Punkte sind gesperrt. Ändern geht nur über „Werte ändern …“ beim Ergebnis.</div>
+
+    <fieldset class="edit-area" id="editArea">
     <section class="panel">
         <div class="panel-head">
             <span class="panel-title">Optionen</span>
@@ -676,6 +913,7 @@
             <button class="btn btn-primary" type="submit">+ Kategorie</button>
         </form>
     </section>
+    </fieldset>
 
     <section class="panel" id="resultPanel">
         <div class="panel-head">
@@ -686,6 +924,12 @@
 
     <footer>Daten bleiben nur in diesem Browser (localStorage).</footer>
 </div>
+
+<dialog id="changeDialog" aria-labelledby="changeTitle">
+    <div class="dlg-step" id="changeStep"></div>
+    <h2 id="changeTitle" tabindex="-1"></h2>
+    <div id="changeBody"></div>
+</dialog>
 
 <script>
 (function () {
@@ -753,7 +997,9 @@
                 { id: uid(), name: '' }
             ],
             categories: [],
-            ratings: {}
+            ratings: {},
+            submitted: false,   // abgeschickt: Werte gesperrt, Ergebnis sichtbar
+            chosen: null        // selbst gewählte Option (überstimmt die Rechnung)
         };
     }
 
@@ -792,6 +1038,9 @@
                 }
             });
         });
+        // Abgeschickt zählt nur, wenn auch wirklich alles bewertet ist.
+        d.submitted = raw.submitted === true && d.categories.length > 0 && !openCells(d).length;
+        d.chosen = d.submitted && d.options.some(function (o) { return o.id === raw.chosen; }) ? raw.chosen : null;
         return d;
     }
 
@@ -872,6 +1121,8 @@
 
     var $select = document.getElementById('dilemmaSelect');
     var $title = document.getElementById('dilemmaTitle');
+    var $editArea = document.getElementById('editArea');
+    var $lockNote = document.getElementById('lockNote');
 
     function renderDilemmaSelect() {
         $select.textContent = '';
@@ -884,6 +1135,8 @@
         var d = cur();
         renderDilemmaSelect();
         $title.value = d.title;
+        $editArea.disabled = d.submitted;
+        $lockNote.hidden = !d.submitted;
         renderOptions();
         renderCategories();
         renderResult();
@@ -1198,17 +1451,63 @@
             $result.appendChild(el('div', { class: 'open-box' }, [
                 el('div', {}, [
                     'Noch ', el('strong', { text: open.length + ' von ' + total }),
-                    ' Bewertungen offen (' + perOpt.join(', ') + '). Ein Ergebnis gibt es erst, wenn jede Kategorie für jede Option bewertet ist – sonst wäre der Vergleich schief.'
+                    ' Bewertungen offen (' + perOpt.join(', ') + '). Absenden kannst du erst, wenn jede Kategorie für jede Option bewertet ist – sonst wäre der Vergleich schief.'
                 ]),
                 el('button', { type: 'button', class: 'btn btn-primary', text: 'Zur nächsten offenen Bewertung', onclick: flashFirstOpen })
             ]));
             return;
         }
 
+        if (!d.submitted) {
+            $result.appendChild(el('div', { class: 'submit-box' }, [
+                el('p', {}, [
+                    el('strong', { text: 'Alles bewertet.' }),
+                    ' Das Ergebnis siehst du erst nach dem Absenden – danach sind die Werte gesperrt. Also ehrlich bewerten, nicht taktisch.'
+                ]),
+                el('button', { type: 'button', class: 'btn btn-primary btn-big', text: 'Absenden & Ergebnis zeigen', onclick: submitDilemma })
+            ]));
+            return;
+        }
+
         var scores = computeScores(d);
         var ranked = scores.slice().sort(function (a, b) { return b.score - a.score; });
+        var chosen = null;
+        d.options.forEach(function (o, i) { if (o.id === d.chosen) chosen = { opt: o, index: i }; });
+
+        if (chosen) {
+            var leaders = topScores(ranked);
+            var calcAgrees = leaders.length === 1 && leaders[0].opt === chosen.opt;
+            $result.appendChild(el('div', { class: 'verdict chosen' }, [
+                el('span', { class: 'option-dot', style: 'background:' + optionColor(chosen.index) }),
+                'Entschieden: ' + optionName(d, chosen.opt),
+                el('small', {
+                    text: 'Selbst gewählt – wenn du es eh schon weißt, braucht es keine Rechnung.' +
+                        (calcAgrees ? ' Die Rechnung sieht das übrigens genauso.'
+                            : leaders.length > 1 ? ' Rechnerisch war es ein Gleichstand.'
+                            : ' Rechnerisch lag „' + optionName(d, leaders[0].opt) + '“ vorne.')
+                })
+            ]));
+            var details = el('details', { class: 'calc-details' }, [el('summary', { text: 'Rechnung anzeigen' })]);
+            appendCalculation(details, d, scores, ranked);
+            $result.appendChild(details);
+        } else {
+            appendCalculation($result, d, scores, ranked);
+        }
+
+        $result.appendChild(el('div', { class: 'change-row' }, [
+            el('span', { text: '🔒 Die Werte sind gesperrt.' }),
+            el('button', { type: 'button', class: 'btn btn-ghost', text: 'Werte ändern …', onclick: openChangeDialog })
+        ]));
+    }
+
+    /** Alle Optionen, die (fast) gleichauf vorne liegen. */
+    function topScores(ranked) {
+        return ranked.filter(function (s) { return Math.abs(s.score - ranked[0].score) < 0.05; });
+    }
+
+    function appendCalculation(box, d, scores, ranked) {
         var best = ranked[0];
-        var tied = ranked.filter(function (s) { return Math.abs(s.score - best.score) < 0.05; });
+        var tied = topScores(ranked);
 
         var verdict;
         if (tied.length > 1) {
@@ -1226,7 +1525,7 @@
                 })
             ]);
         }
-        $result.appendChild(verdict);
+        box.appendChild(verdict);
 
         var ranking = el('div', { class: 'ranking' });
         ranked.forEach(function (s, pos) {
@@ -1237,7 +1536,7 @@
                 el('span', { class: 'rank-score', text: fmt(s.score) })
             ]));
         });
-        $result.appendChild(ranking);
+        box.appendChild(ranking);
 
         // Pro & Contra je Option
         var procon = el('div', { class: 'procon' });
@@ -1260,8 +1559,8 @@
                 list(pc.cons, 'con', 'Nirgends schlechter als ' + (d.options.length > 2 ? 'der Schnitt der anderen' : 'die andere Option'))
             ]));
         });
-        $result.appendChild(el('p', { class: 'hint', style: 'margin:18px 0 -8px', text: 'Pro und Contra: Punkte mehr bzw. weniger als ' + (d.options.length > 2 ? 'der Schnitt der anderen Optionen' : 'die andere Option') + ' in der Kategorie, sortiert nach Gewicht.' }));
-        $result.appendChild(procon);
+        box.appendChild(el('p', { class: 'hint', style: 'margin:18px 0 -8px', text: 'Pro und Contra: Punkte mehr bzw. weniger als ' + (d.options.length > 2 ? 'der Schnitt der anderen Optionen' : 'die andere Option') + ' in der Kategorie, sortiert nach Gewicht.' }));
+        box.appendChild(procon);
 
         // Übersichtstabelle
         var head = el('tr', {}, [el('th', { text: 'Kategorie' })].concat(d.options.map(function (o) {
@@ -1280,9 +1579,259 @@
         var foot = el('tfoot', {}, [el('tr', {}, [el('td', { class: 'cat', text: 'Gewichtet' })].concat(scores.map(function (s) {
             return el('td', { class: s === best ? 'best' : '', text: fmt(s.score) });
         })))]);
-        $result.appendChild(el('div', { class: 'matrix-wrap' }, [
+        box.appendChild(el('div', { class: 'matrix-wrap' }, [
             el('table', { class: 'matrix' }, [el('thead', {}, [head]), body, foot])
         ]));
+    }
+
+    // ---------- Absenden, selbst wählen, wieder freigeben ----------
+
+    var $resultPanel = document.getElementById('resultPanel');
+
+    function showResult() {
+        renderAll();
+        $resultPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        confetti();
+    }
+
+    function submitDilemma() {
+        var d = cur();
+        if (!d.categories.length || openCells(d).length) return;
+        d.submitted = true;
+        d.chosen = null;
+        save();
+        showResult();
+    }
+
+    function chooseOption(opt) {
+        var d = cur();
+        d.chosen = opt ? opt.id : null;
+        save();
+        $dialog.close();
+        showResult();
+    }
+
+    function unlockDilemma() {
+        var d = cur();
+        d.submitted = false;
+        d.chosen = null;
+        save();
+        $dialog.close();
+        renderAll();
+        $editArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // Der Weg zurück ist absichtlich lang: Wer so lange an den Werten dreht,
+    // bis das Ergebnis passt, hat sich eigentlich schon entschieden. Deshalb
+    // bietet jeder Schritt auch an, die gewünschte Option einfach zu nehmen.
+
+    var $dialog = document.getElementById('changeDialog');
+    var $dlgStep = document.getElementById('changeStep');
+    var $dlgTitle = document.getElementById('changeTitle');
+    var $dlgBody = document.getElementById('changeBody');
+    var CONFIRM_SENTENCE = 'Ich ändere die Werte, weil ich mich vertan habe – nicht, weil mir das Ergebnis nicht passt.';
+    var STEP_NO = { intro: 1, why: 2, gut: 2, feeling: 3, wish: 3, wait: 4, type: 5 };
+    var STEP_TOTAL = 5;
+    var WAIT_SECONDS = 10;
+    var waitTimer = null;
+
+    function lettersOnly(s) {
+        return s.toLowerCase().replace(/[^a-zäöüß]/g, '');
+    }
+
+    function dlgButton(text, cls, onclick, disabled) {
+        return el('button', { type: 'button', class: 'btn ' + cls, text: text, onclick: onclick, disabled: !!disabled });
+    }
+
+    function choice(content, onclick, current) {
+        return el('button', { type: 'button', class: 'choice', onclick: onclick, 'aria-current': current ? 'true' : undefined }, content);
+    }
+
+    function optionChoice(d, opt, onclick, current) {
+        return choice([
+            el('span', { class: 'option-dot', style: 'background:' + optionColor(d.options.indexOf(opt)) }),
+            optionName(d, opt)
+        ], onclick, current);
+    }
+
+    function openChangeDialog() {
+        showStep('intro');
+        $dialog.showModal();
+        $dlgTitle.focus();
+    }
+
+    $dialog.addEventListener('close', function () {
+        clearInterval(waitTimer);
+        waitTimer = null;
+    });
+
+    function showStep(name, arg) {
+        clearInterval(waitTimer);
+        waitTimer = null;
+        var d = cur();
+        var keep = function () { return dlgButton('Ergebnis behalten', 'btn-ghost', function () { $dialog.close(); }); };
+        var know = function () { return dlgButton('Ich weiß schon, was ich will', 'btn-ghost', function () { showStep('pick'); }); };
+        var spacer = function () { return el('span', { class: 'spacer' }); };
+        var title = '';
+        var parts = [];
+        var actions = [];
+        var focusEl = null;
+
+        if (name === 'intro') {
+            title = 'Werte nochmal ändern?';
+            parts.push(el('p', { class: 'dlg-text', text: 'Kurz ehrlich: Wer so lange an den Werten dreht, bis das richtige Ergebnis rauskommt, hat sich längst entschieden – nur eben nicht hier.' }));
+            parts.push(el('p', { class: 'dlg-text', text: 'Bevor die Werte wieder frei sind, kommen deshalb ein paar Fragen. Absichtlich ein paar zu viele.' }));
+            actions = [keep(), know(), spacer(), dlgButton('Trotzdem ändern →', 'btn-primary', function () { showStep('why'); })];
+        } else if (name === 'why') {
+            title = 'Warum willst du ändern?';
+            parts.push(el('div', { class: 'choice-list' }, [
+                choice(['Ich habe mich bei einer Bewertung vertan.'], function () { showStep('feeling'); }),
+                choice(['Mir ist eine wichtige Kategorie eingefallen.'], function () { showStep('feeling'); }),
+                choice(['Das Ergebnis passt mir nicht.'], function () { showStep('gut', 'mismatch'); }),
+                choice(['Ich will nur mal schauen, was dann passiert.'], function () { showStep('gut', 'play'); })
+            ]));
+            actions = [keep(), know()];
+        } else if (name === 'gut') {
+            title = arg === 'play' ? 'Genau das soll hier nicht passieren' : 'Dann weißt du’s eigentlich schon';
+            parts.push(el('p', { class: 'dlg-text', text: arg === 'play'
+                ? 'Ausprobieren, bis es passt, macht aus der Abwägung ein Wunschkonzert. Wenn dir eine Option im Kopf herumgeht, nimm sie einfach.'
+                : 'Wenn dir das Ergebnis nicht passt, hast du auf eine andere Option gehofft. Dieses Hoffen ist deine Antwort – dafür musst du keine Werte verbiegen.' }));
+            actions = [keep(), spacer(),
+                dlgButton('Nein, ich will wirklich ändern', 'btn-ghost', function () { showStep('feeling'); }),
+                dlgButton('Gewünschtes Ergebnis wählen', 'btn-primary', function () { showStep('pick'); })];
+        } else if (name === 'feeling') {
+            title = 'Auf welche Option hast du gehofft, als das Ergebnis kam?';
+            // Was gerade als Ergebnis dasteht: die selbst gewählte Option oder die vorne in der Rechnung.
+            var shown = d.chosen
+                ? d.options.filter(function (o) { return o.id === d.chosen; })
+                : topScores(computeScores(d).sort(function (a, b) { return b.score - a.score; })).map(function (s) { return s.opt; });
+            var list = d.options.map(function (o) {
+                return optionChoice(d, o, function () { showStep(shown.indexOf(o) >= 0 ? 'wait' : 'wish', o); });
+            });
+            list.push(choice(['Auf keine – war mir egal'], function () { showStep('wait'); }));
+            parts.push(el('div', { class: 'choice-list' }, list));
+            actions = [keep(), know()];
+        } else if (name === 'wish') {
+            var wished = optionName(d, arg);
+            title = 'Du hast auf „' + wished + '“ gehofft';
+            parts.push(el('p', { class: 'dlg-text', text: 'Dann ist „' + wished + '“ vermutlich deine Entscheidung. Soll sie als Ergebnis dastehen?' }));
+            actions = [keep(), spacer(),
+                dlgButton('Nein, weiter zum Ändern', 'btn-ghost', function () { showStep('wait'); }),
+                dlgButton('„' + wished + '“ nehmen', 'btn-primary', function () { chooseOption(arg); })];
+        } else if (name === 'wait') {
+            title = 'Kurz durchatmen';
+            parts.push(el('p', { class: 'dlg-text', text: 'Zehn Sekunden Pause. Denk dabei an die Option, die du dir am meisten wünschst.' }));
+            var left = WAIT_SECONDS;
+            var counter = el('div', { class: 'countdown', 'aria-live': 'off', text: String(left) });
+            parts.push(counter);
+            var next = dlgButton('Weiter →', 'btn-primary', function () { showStep('type'); }, true);
+            actions = [keep(), know(), spacer(), next];
+            waitTimer = setInterval(function () {
+                left--;
+                counter.textContent = String(Math.max(left, 0));
+                if (left <= 0) {
+                    clearInterval(waitTimer);
+                    waitTimer = null;
+                    counter.textContent = '✓';
+                    next.disabled = false;
+                    next.focus();
+                }
+            }, 1000);
+        } else if (name === 'type') {
+            title = 'Letzte Hürde';
+            parts.push(el('p', { class: 'dlg-text', text: 'Zum Freigeben bitte diesen Satz abtippen (Einfügen geht nicht):' }));
+            parts.push(el('div', { class: 'sentence', text: CONFIRM_SENTENCE }));
+            var unlock = dlgButton('Werte freigeben', 'btn-primary', unlockDilemma, true);
+            var input = el('input', {
+                type: 'text',
+                autocomplete: 'off',
+                spellcheck: 'false',
+                'aria-label': 'Satz zur Bestätigung',
+                onpaste: function (e) { e.preventDefault(); },
+                ondrop: function (e) { e.preventDefault(); },
+                oninput: function () { unlock.disabled = lettersOnly(input.value) !== lettersOnly(CONFIRM_SENTENCE); }
+            });
+            parts.push(input);
+            actions = [keep(), know(), spacer(), unlock];
+            focusEl = input;
+        } else if (name === 'pick') {
+            title = 'Was willst du?';
+            parts.push(el('p', { class: 'dlg-text', text: 'Wähl die Option, die du haben willst. Sie steht dann als Ergebnis da – ohne Rechnung, ohne Umweg.' }));
+            var picks = d.options.map(function (o) {
+                return optionChoice(d, o, function () { chooseOption(o); }, d.chosen === o.id);
+            });
+            if (d.chosen) picks.push(choice(['Doch das berechnete Ergebnis'], function () { chooseOption(null); }));
+            parts.push(el('div', { class: 'choice-list' }, picks));
+            actions = [dlgButton('Zurück zum Ergebnis', 'btn-ghost', function () { $dialog.close(); })];
+        }
+
+        $dlgStep.textContent = STEP_NO[name] ? 'Schritt ' + STEP_NO[name] + ' von ' + STEP_TOTAL : '';
+        $dlgTitle.textContent = title;
+        $dlgBody.textContent = '';
+        parts.forEach(function (p) { $dlgBody.appendChild(p); });
+        $dlgBody.appendChild(el('div', { class: 'dlg-actions' }, actions));
+        if (focusEl) focusEl.focus();
+        else $dlgTitle.focus();
+    }
+
+    // ---------- Konfetti ----------
+
+    function confetti() {
+        if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var canvas = el('canvas', { class: 'confetti', 'aria-hidden': 'true' });
+        document.body.appendChild(canvas);
+        var ctx = canvas.getContext('2d');
+        var dpr = window.devicePixelRatio || 1;
+        var W = window.innerWidth;
+        var H = window.innerHeight;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+
+        var parts = [];
+        for (var i = 0; i < 180; i++) {
+            var fromLeft = i % 2 === 0;
+            parts.push({
+                x: fromLeft ? -10 : W + 10,
+                y: H * (0.55 + Math.random() * 0.3),
+                vx: (fromLeft ? 1 : -1) * (4 + Math.random() * 10),
+                vy: -(8 + Math.random() * 13),
+                w: 6 + Math.random() * 6,
+                h: 3 + Math.random() * 5,
+                rot: Math.random() * Math.PI * 2,
+                vr: (Math.random() - 0.5) * 0.3,
+                tilt: Math.random() * Math.PI * 2,
+                color: 'hsl(' + OPTION_HUES[i % OPTION_HUES.length] + ', 75%, 55%)'
+            });
+        }
+
+        var start = performance.now();
+        var last = start;
+        function frame(now) {
+            var dt = Math.min(48, now - last) / 16.67;
+            last = now;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+            var visible = false;
+            parts.forEach(function (p) {
+                p.vx *= Math.pow(0.97, dt);
+                p.vy = Math.min(p.vy + 0.35 * dt, 2.5 + p.w * 0.25);   // flattern statt fallen
+                p.tilt += 0.12 * dt;
+                p.x += (p.vx + Math.sin(p.tilt) * 0.8) * dt;
+                p.y += p.vy * dt;
+                p.rot += p.vr * dt;
+                if (p.y < H + 20) visible = true;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rot);
+                ctx.scale(1, Math.cos(p.tilt));
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                ctx.restore();
+            });
+            if (visible && now - start < 8000) requestAnimationFrame(frame);
+            else canvas.remove();
+        }
+        requestAnimationFrame(frame);
     }
 
     // ---------- Dilemma verwalten ----------
