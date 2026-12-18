@@ -764,15 +764,6 @@
         overflow: hidden;
     }
 
-    .dlg-step {
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: var(--text-muted);
-        margin-bottom: 6px;
-    }
-
     .dlg-text {
         font-size: 14px;
         line-height: 1.5;
@@ -1051,7 +1042,6 @@
 </div>
 
 <dialog id="changeDialog" aria-labelledby="changeTitle">
-    <div class="dlg-step" id="changeStep"></div>
     <h2 id="changeTitle" tabindex="-1"></h2>
     <div id="changeBody"></div>
 </dialog>
@@ -1765,13 +1755,13 @@
     // Welche Fragen und Hürden kommen, wird bei jedem Öffnen neu ausgelost.
 
     var $dialog = document.getElementById('changeDialog');
-    var $dlgStep = document.getElementById('changeStep');
     var $dlgTitle = document.getElementById('changeTitle');
     var $dlgBody = document.getElementById('changeBody');
 
-    // Drei Aufgaben pro Durchgang (die Einleitung zählt nicht mit).
-    var REFLECTION_COUNT = 1;   // Fragen zum Bauchgefühl
-    var HURDLE_COUNT = 2;       // reine Fleißaufgaben
+    // Fünf Aufgaben pro Durchgang (die Einleitung zählt nicht mit). Wie viele
+    // es sind und wo man gerade steht, wird absichtlich nicht angezeigt.
+    var REFLECTION_COUNT = 2;   // Fragen zum Bauchgefühl
+    var HURDLE_COUNT = 3;       // reine Fleißaufgaben
 
     // Ähnliche Schritte stehen in einer Gruppe; pro Durchgang kommt aus jeder
     // Gruppe höchstens einer, damit sich nichts wie eine Wiederholung anfühlt.
@@ -2023,7 +2013,7 @@
             var intro = pickOne(INTROS);
             title = intro[0];
             parts.push(text(intro[1]));
-            parts.push(text('Bevor die Werte wieder frei sind, kommen deshalb drei Aufgaben. Absichtlich umständlich, und jedes Mal andere.'));
+            parts.push(text('Bevor die Werte wieder frei sind, kommen deshalb ein paar Aufgaben. Wie viele, wird nicht verraten – und jedes Mal andere.'));
             actions = [keep(), know(), spacer(), dlgButton('Trotzdem ändern →', 'btn-primary', nextStep)];
 
         // ----- Fragen zum Bauchgefühl -----
@@ -2420,7 +2410,7 @@
 
         } else if (name === 'done') {
             title = 'Geschafft';
-            parts.push(text('Du hast dich durch alle drei Aufgaben gekämpft. Wenn du die Werte freigibst, verschwindet das Ergebnis, bis du neu absendest.'));
+            parts.push(text('Du hast dich durch alle Aufgaben gekämpft. Wenn du die Werte freigibst, verschwindet das Ergebnis, bis du neu absendest.'));
             actions = [keep(), know(), spacer(), dlgButton('Werte freigeben', 'btn-primary', unlockDilemma)];
         } else if (name === 'pick') {
             title = 'Was willst du?';
@@ -2433,7 +2423,6 @@
             actions = [dlgButton('Zurück zum Ergebnis', 'btn-ghost', function () { $dialog.close(); })];
         }
 
-        $dlgStep.textContent = name === 'pick' || name === 'done' || planPos === 0 ? '' : 'Aufgabe ' + planPos + ' von ' + (plan.length - 1);
         $dlgTitle.textContent = title;
         $dlgBody.textContent = '';
         parts.forEach(function (p) { $dlgBody.appendChild(p); });
