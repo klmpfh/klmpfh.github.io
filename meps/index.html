@@ -9,22 +9,22 @@
     <link rel="stylesheet" href="../assets/css/reset.css">
     <link rel="stylesheet" href="../assets/css/theme.css">
     <link rel="stylesheet" href="../wohnung/vendor/leaflet.css">
-    <link rel="stylesheet" href="style.css?v=1.0">
+    <link rel="stylesheet" href="style.css?v=1.1">
     <!-- ?v= immer zusammen mit den Versionsnummern unten ändern: Sonst läuft die neue Seite mit alten Dateien aus dem Browser-Cache. -->
     <!-- Klassische Skripte (keine ES-Module), damit die Seite auch per file:// läuft; Reihenfolge ist wichtig, main.js zuletzt. -->
     <script src="../wohnung/vendor/leaflet.js" defer></script>
-    <script src="../assets/js/sync-core.js?v=1.0" defer></script>
-    <script src="../assets/js/transfer.js?v=1.0" defer></script>
-    <script src="js/state.js?v=1.0" defer></script>
-    <script src="js/sync.js?v=1.0" defer></script>
-    <script src="js/geo.js?v=1.0" defer></script>
-    <script src="js/dupes.js?v=1.0" defer></script>
-    <script src="js/importer.js?v=1.0" defer></script>
-    <script src="js/dialog.js?v=1.0" defer></script>
-    <script src="js/map.js?v=1.0" defer></script>
-    <script src="js/editor.js?v=1.0" defer></script>
-    <script src="js/transfer.js?v=1.0" defer></script>
-    <script src="js/main.js?v=1.0" defer></script>
+    <script src="../assets/js/sync-core.js?v=1.1" defer></script>
+    <script src="../assets/js/transfer.js?v=1.1" defer></script>
+    <script src="js/state.js?v=1.1" defer></script>
+    <script src="js/sync.js?v=1.1" defer></script>
+    <script src="js/geo.js?v=1.1" defer></script>
+    <script src="js/dupes.js?v=1.1" defer></script>
+    <script src="js/importer.js?v=1.1" defer></script>
+    <script src="js/dialog.js?v=1.1" defer></script>
+    <script src="js/map.js?v=1.1" defer></script>
+    <script src="js/editor.js?v=1.1" defer></script>
+    <script src="js/transfer.js?v=1.1" defer></script>
+    <script src="js/main.js?v=1.1" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
@@ -39,7 +39,7 @@
         <section class="map-side" aria-label="Karte">
             <div class="search">
                 <form id="searchForm" class="inline" role="search">
-                    <input type="text" id="query" enterkeyhint="search" autocomplete="off" aria-label="Ort suchen" placeholder="Adresse, Koordinaten oder Karten-Link">
+                    <input type="text" id="query" enterkeyhint="search" autocomplete="off" aria-label="Ort suchen" placeholder="Adresse, Google-Maps-Link, Plus Code, Koordinaten">
                     <button type="submit" class="btn btn-primary">Suchen</button>
                 </form>
                 <p id="searchStatus" class="hint" role="status"></p>
@@ -52,10 +52,6 @@
             </div>
             <div class="map-frame">
                 <div id="map" role="region" aria-label="Karte mit deinen Orten"></div>
-                <div id="pickBar" class="pick-bar" hidden>
-                    <span>Tippe auf die Stelle in der Karte.</span>
-                    <button type="button" class="btn btn-ghost" id="pickCancel">Abbrechen</button>
-                </div>
             </div>
             <p id="mapStatus" class="hint" role="status"></p>
         </section>
@@ -76,7 +72,10 @@
                 <p id="checkText"></p>
                 <ul id="checkList" class="places"></ul>
                 <p id="checkStatus" class="hint" role="status"></p>
-                <button type="button" class="btn btn-ghost" id="btnImprove"></button>
+                <div class="actions">
+                    <button type="button" class="btn btn-primary" id="btnReview">Nacheinander prüfen</button>
+                    <button type="button" class="btn btn-ghost" id="btnImprove"></button>
+                </div>
             </section>
 
             <section class="panel">
@@ -124,7 +123,7 @@
                     </ol>
                     <p>Zu den Listen gibt Google keine Koordinaten heraus. Die Seite leitet die Lage aus dem Link ab, manchmal ein paar Kilometer daneben, und kann sie danach über den Namen verbessern.</p>
                 </details>
-                <p class="hint">Deine Orte liegen nur in diesem Browser. Das Kartenbild kommt von OpenStreetMap, der Server sieht den Ausschnitt. Suchtexte und die Position neuer Orte gehen an den Suchdienst Photon (komoot).</p>
+                <p class="hint">Deine Orte liegen nur in diesem Browser. Das Kartenbild kommt von OpenStreetMap, der Server sieht den Ausschnitt. Suchtexte und die Position neuer Orte gehen an den Suchdienst Photon (komoot). Google-Kurzlinks (maps.app.goo.gl) löst der Messdienst Globalping auf, er bekommt dabei den Link.</p>
             </section>
         </div>
     </div>

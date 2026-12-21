@@ -94,8 +94,10 @@ relativ, über die eigene `src`-Angabe.
   Backup als JSON-Datei herunterladen und wieder einlesen. Einträge mit Startdatum in der Zukunft zeigen
   „in X Tagen · für Y Tage“. Installierbar und offline nutzbar (manifest.webmanifest, sw.js, Icons in `icons/`).
 - `/meps/` – Meps: Orte (Adresse und/oder Koordinaten, Titel, Beschreibung) in Kategorien auf einer OpenStreetMap-Karte. Ein Ort kann in
-  mehreren Kategorien sein, sein Punkt hat dann mehrere Farben. Anlegen über Suche (Adresse, Koordinaten, Google-Maps- oder OSM-Link), Tipp in
-  die Karte oder eigenen Standort. „Dopplungen finden“ gruppiert Orte in einem einstellbaren Umkreis (1 m bis 5 km): zusammenlegen
+  mehreren Kategorien sein, sein Punkt hat dann mehrere Farben. Anlegen über Suche (Adresse, Koordinaten, Plus Code, Google-Maps- oder OSM-Link), Tipp in
+  die Karte oder eigenen Standort. Kurzlinks (maps.app.goo.gl) löst Globalping auf, weil der Browser die Weiterleitung nicht lesen darf.
+  Das Formular hat eine kleine Karte zum Setzen des Punkts und ein Feld für alles aus Google Maps; „Speichern und weiter“ geht
+  Orte mit ungefährer Position nacheinander durch. „Dopplungen finden“ gruppiert Orte in einem einstellbaren Umkreis (1 m bis 5 km): zusammenlegen
   (Kategorien und Beschreibungen kommen zusammen) oder als „Keine Dopplung“ merken. Daten im localStorage, Export/Import als JSON,
   Übertragung und Abgleich per Einmal-Link wie in Zeitfresser (`js/sync.js`, `js/transfer.js`); derselbe Ort und gleichnamige Kategorien
   beider Geräte werden eins. Import aus Google Takeout als ZIP oder einzeln (`js/importer.js`): Gespeicherte Orte.json (GeoJSON),

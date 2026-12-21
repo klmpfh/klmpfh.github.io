@@ -283,23 +283,23 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 
 .leaflet-tile-pane { filter: var(--map-filter); }
 .map-failed { padding: 20px; color: var(--muted); }
-#map .leaflet-control-attribution { background: var(--surface); color: var(--muted); font-size: 10.5px; }
-#map .leaflet-control-attribution a { color: var(--muted); text-decoration: underline; }
-#map .leaflet-control-scale-line { background: var(--surface); color: var(--muted); border-color: var(--muted); text-shadow: none; }
-#map .leaflet-bar a { background: var(--surface); color: var(--text); border-color: var(--border); }
-#map .leaflet-bar a.leaflet-disabled { color: var(--muted); }
-#map .leaflet-popup-content-wrapper, #map .leaflet-popup-tip, #map .leaflet-tooltip { background: var(--surface); color: var(--text); border-color: var(--surface); }
-#map .leaflet-popup-content { margin: 14px 16px; font-size: 13px; line-height: 1.45; }
-#map .leaflet-popup-content p { margin: 0; }
-#map .leaflet-popup-scrolled { border-color: var(--border); }
-#map .leaflet-tooltip-top::before { border-top-color: var(--surface); }
-#map a.leaflet-popup-close-button { color: var(--muted); }
-#map.is-picking, #map.is-picking .leaflet-interactive { cursor: crosshair; }
+:is(#map, .mini-map) .leaflet-control-attribution { background: var(--surface); color: var(--muted); font-size: 10.5px; }
+:is(#map, .mini-map) .leaflet-control-attribution a { color: var(--muted); text-decoration: underline; }
+:is(#map, .mini-map) .leaflet-control-scale-line { background: var(--surface); color: var(--muted); border-color: var(--muted); text-shadow: none; }
+:is(#map, .mini-map) .leaflet-bar a { background: var(--surface); color: var(--text); border-color: var(--border); }
+:is(#map, .mini-map) .leaflet-bar a.leaflet-disabled { color: var(--muted); }
+:is(#map, .mini-map) .leaflet-popup-content-wrapper, :is(#map, .mini-map) .leaflet-popup-tip, :is(#map, .mini-map) .leaflet-tooltip { background: var(--surface); color: var(--text); border-color: var(--surface); }
+:is(#map, .mini-map) .leaflet-popup-content { margin: 14px 16px; font-size: 13px; line-height: 1.45; }
+:is(#map, .mini-map) .leaflet-popup-content p { margin: 0; }
+:is(#map, .mini-map) .leaflet-popup-scrolled { border-color: var(--border); }
+:is(#map, .mini-map) .leaflet-tooltip-top::before { border-top-color: var(--surface); }
+:is(#map, .mini-map) a.leaflet-popup-close-button { color: var(--muted); }
 
 .map-popup { display: flex; flex-direction: column; gap: 7px; overflow-wrap: anywhere; }
-.map-popup .muted, .map-popup .map-links { font-size: 12px; }
-.map-popup .map-links { color: var(--muted); }
-.map-popup a { color: var(--primary-strong); }
+.map-popup .muted { font-size: 12px; }
+.map-links { color: var(--muted); font-size: 12.5px; }
+.map-links:empty { display: none; }
+.map-popup a, .map-links a { color: var(--primary-strong); }
 #map .map-popup .btn-primary { min-height: 36px; padding: 6px 12px; }
 .map-title { font-size: 14.5px; font-weight: 700; color: var(--theme-text-strong); padding-right: 14px; }
 .map-desc { white-space: pre-line; }
@@ -326,24 +326,28 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 }
 .map-choice button:hover { background: var(--primary-light); }
 
-.pick-bar {
-    position: absolute;
-    z-index: 2;
-    top: 10px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: max-content;
-    max-width: calc(100% - 110px);
-    padding: 8px 8px 8px 14px;
+/* Kleine Karte im Formular */
+.mini-map {
+    height: 230px;
     border: 1px solid var(--border);
     border-radius: 10px;
-    background: var(--surface);
-    box-shadow: var(--theme-shadow);
-    font-weight: 600;
+    background: var(--theme-surface-muted);
+    isolation: isolate;
+    font: inherit;
+    cursor: crosshair;
 }
+
+.pin span {   /* gedreht wird innen, die Lage des Punkts setzt Leaflet per transform */
+    display: block;
+    width: 28px;
+    height: 28px;
+    border: 3px solid #fff;
+    border-radius: 50% 50% 50% 0;
+    background: #dc2626;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+    transform: rotate(-45deg);
+}
+.pin.is-rough span { background: #d97706; border-style: dashed; }
 
 /* ── Liste der Orte ── */
 

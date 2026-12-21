@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const PAGE = 100;                 // so viele Orte zeigt die Liste auf einmal
 const RADII = [1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000];
 let listLimit = PAGE;
+const NO_POSITION = 'Darin steckt keine Position. Es gehen Google-Maps-Links, Plus Codes mit Ort und Koordinaten.';
 let improving = null;             // laufende Namenssuche: { done, total, found, stop }
 
 /* ── Speichern und Zurücknehmen ── */
@@ -151,7 +152,8 @@ function renderCheck() {
     $('checkStatus').textContent = improving
         ? 'Suche läuft: ' + improving.done + ' von ' + improving.total + ', ' + improving.found + ' gefunden. Lass die Seite so lange offen.'
         : todo ? 'Die Namenssuche schickt Titel, Adresse und ungefähre Lage an Photon, etwa einen Ort pro Sekunde' + (todo > 60 ? ' (rund ' + Math.ceil(todo * 1.2 / 60) + ' Minuten)' : '') + '. Übernommen wird nur, was eindeutig passt.'
-        : 'Die Namenssuche hat hierzu nichts Eindeutiges gefunden. Öffne die Orte einzeln, um die Position zu bestätigen oder zu setzen.';
+        : 'Die Namenssuche hat hierzu nichts Eindeutiges gefunden. Geh sie nacheinander durch und füge aus Google Maps den Link zum Teilen ein.';
+    $('btnReview').hidden = !list.length;
     $('btnImprove').hidden = !improving && !todo;
     $('btnImprove').textContent = improving ? 'Anhalten' : plural(todo, 'Ort', 'Orte') + ' über den Namen suchen';
     const box = $('checkList');
@@ -282,17 +284,15 @@ async function search() {
     const text = $('query').value.trim(), hits = $('hits'), status = $('searchStatus');
     hits.textContent = status.textContent = '';
     if (!text) return;
-    const link = GEO.parseLink(text), at = GEO.parseCoords(text) || (link && link.at);
-    if (at) {
-        MAP.candidate({ at, title: link ? link.title : '', address: '', cid: link ? link.cid : '' }, true);
-        return;
-    }
-    if (link) {
-        status.textContent = link.short ? 'Kurzlinks von Google verraten die Position nicht. Öffne den Link im Browser und kopiere die lange Adresse von dort.' : 'In diesem Link steckt keine Position.';
-        return;
-    }
     status.textContent = 'Suche …';
     try {
+        const found = await GEO.read(text, /\s\S/.test(text) ? null : MAP.center());
+        if ($('query').value.trim() !== text) return;
+        if (found || GEO.readable(text)) {
+            status.textContent = found && found.at ? '' : NO_POSITION;
+            if (found && found.at) MAP.candidate({ at: found.at, title: found.title, address: '', cid: found.cid }, true);
+            return;
+        }
         const list = await GEO.search(text, MAP.center());
         if ($('query').value.trim() !== text) return;
         status.textContent = list.length ? '' : 'Nichts gefunden.';
@@ -321,13 +321,8 @@ function download(name, text) {
 
     $('searchForm').addEventListener('submit', e => { e.preventDefault(); search(); });
     $('query').addEventListener('input', () => { $('hits').textContent = $('searchStatus').textContent = ''; });
-    document.addEventListener('keydown', e => {
-        if (e.key !== 'Escape') return;
-        $('hits').textContent = '';
-        MAP.endPick(null);
-    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') $('hits').textContent = ''; });
     document.addEventListener('click', e => { if (!e.target.closest('.search')) $('hits').textContent = ''; });
-    $('pickCancel').addEventListener('click', () => MAP.endPick(null));
 
     $('btnLocate').addEventListener('click', () => MAP.locate(message => {
         const on = MAP.locating();
@@ -345,6 +340,7 @@ function download(name, text) {
     $('sort').addEventListener('change', () => { ui.sort = $('sort').value; saveUi(); renderPlaces(); });
     $('btnMore').addEventListener('click', () => { listLimit += PAGE; renderPlaces(); });
     $('btnImprove').addEventListener('click', improveAll);
+    $('btnReview').addEventListener('click', () => { const p = toCheck()[0]; if (p) editPoint(p); });
 
     $('radiusSlider').max = RADII.length - 1;
     $('radiusSlider').addEventListener('input', () => { setRadius(RADII[$('radiusSlider').value]); renderDupes(); });

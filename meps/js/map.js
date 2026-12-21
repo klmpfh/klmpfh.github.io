@@ -15,7 +15,6 @@ const MAP = (() => {
     let shown = [];            // gerade gezeichnete Orte
     let openId = null;         // Ort, dessen Popup offen ist
     let popup = null, popupOpenBefore = false;
-    let picking = null;        // wartet auf einen Tipp in die Karte: resolve
     let me = null;             // eigene Position: { at, accuracy, dot, ring }
     let watchId = null;        // laufende Ortung
     let Dot = null;
@@ -84,7 +83,6 @@ const MAP = (() => {
         map.on('preclick', () => { popupOpenBefore = !!popup && popup.isOpen(); });
         map.on('click', e => {
             const p = e.latlng.wrap(), at = makeAt(p.lat, p.lng);
-            if (picking) { endPick(at); return; }
             if (!popupOpenBefore) candidate({ at, title: '', address: '' });
         });
         map.on('popupclose', e => { if (e.popup === popup) { popup = null; openId = null; } });
@@ -107,9 +105,7 @@ const MAP = (() => {
         shown.forEach(p => {
             const m = new Dot([p.at[0], p.at[1]], { radius: RADIUS, colors: colorsOf(p), rough: p.at[2], bubblingMouseEvents: false });
             m.bindTooltip(() => el('span', null, titleOf(p)), { direction: 'top', offset: [0, -8] });
-            m.on('click', () => {
-                if (picking) endPick([p.at[0], p.at[1], 0]); else openNear(p);
-            });
+            m.on('click', () => openNear(p));
             dots.addLayer(m);
         });
         if (openId) {
@@ -170,12 +166,24 @@ const MAP = (() => {
             body.appendChild(d);
         }
         if (p.at[2]) body.appendChild(el('p', 'warn', 'Position nur ungefähr'));
-        const row = el('div', 'actions'), links = el('p', 'map-links'), pair = p.at[0] + ',' + p.at[1];
+        const row = el('div', 'actions'), open = el('p', 'map-links');
         row.appendChild(button('Bearbeiten', 'primary', () => editPoint(p)));
-        links.append('Öffnen in ', link('Google Maps', p.cid ? 'https://maps.google.com/?cid=' + p.cid : 'https://www.google.com/maps/search/?api=1&query=' + pair), ' oder ',
-            link('OpenStreetMap', 'https://www.openstreetmap.org/?mlat=' + p.at[0] + '&mlon=' + p.at[1] + '#map=18/' + p.at[0] + '/' + p.at[1]));
-        body.append(row, links);
+        links(open, p);
+        body.append(row, open);
         return body;
+    }
+
+    /** Links zu Google Maps und OpenStreetMap; p: { title, address, at, cid }. */
+    function links(target, p) {
+        const at = p.at, name = [p.title, p.address].filter(Boolean).join(', ');
+        // Stimmt die Position noch nicht, hilft bei Google nur der Ort selbst oder sein Name.
+        const google = p.cid ? 'https://maps.google.com/?cid=' + p.cid
+            : at && (!at[2] || !name) ? 'https://www.google.com/maps/search/?api=1&query=' + at[0] + ',' + at[1]
+            : name ? 'https://www.google.com/maps/search/' + encodeURIComponent(name) + (at ? '/@' + at[0] + ',' + at[1] + ',15z' : '') : '';
+        target.textContent = '';
+        if (!google) return;
+        target.append('Öffnen in ', link('Google Maps', google));
+        if (at) target.append(' oder ', link('OpenStreetMap', 'https://www.openstreetmap.org/?mlat=' + at[0] + '&mlon=' + at[1] + '#map=18/' + at[0] + '/' + at[1]));
     }
 
     function link(text, href) {
@@ -213,28 +221,35 @@ const MAP = (() => {
         show(c.at, body, 6);
     }
 
-    /* ── Position auf der Karte wählen ── */
+    /* ── Kleine Karte im Formular ── */
 
-    /** Wartet auf einen Tipp in die Karte; null = abgebrochen. */
-    function pick(at) {
-        if (!map) return Promise.resolve(null);
-        endPick(null);
-        map.closePopup();
-        if (at) map.setView([at[0], at[1]], Math.max(map.getZoom(), 16), { animate: false });
-        document.getElementById('pickBar').hidden = false;
-        box.classList.add('is-picking');
-        box.scrollIntoView({ block: 'nearest' });
-        document.getElementById('pickCancel').focus({ preventScroll: true });
-        return new Promise(resolve => { picking = resolve; });
-    }
-
-    function endPick(at) {
-        if (!picking) return;
-        const done = picking;
-        picking = null;
-        document.getElementById('pickBar').hidden = true;
-        box.classList.remove('is-picking');
-        done(at);
+    /** Karte mit einem verschiebbaren Punkt. onPick(Position) bei Tipp oder Ziehen.
+     *  set(Position|null) setzt den Punkt von außen. */
+    function mini(target, onPick) {
+        if (typeof L === 'undefined') { target.hidden = true; return { set() {}, remove() {} }; }
+        const small = L.map(target, { zoomControl: false });
+        small.attributionControl.setPrefix(false);
+        L.control.zoom({ zoomInTitle: 'Näher heran', zoomOutTitle: 'Weiter weg' }).addTo(small);
+        L.tileLayer(TILES, { maxZoom: 19, maxNativeZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>' }).addTo(small);
+        const pin = L.marker([0, 0], { draggable: true, keyboard: false, icon: L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [28, 34], iconAnchor: [14, 34] }) });
+        const picked = p => { p = p.wrap(); onPick(makeAt(p.lat, p.lng)); };
+        small.on('click', e => picked(e.latlng));
+        pin.on('dragend', () => picked(pin.getLatLng()));
+        if (map) small.setView(map.getCenter(), map.getZoom()); else small.setView([51.2, 10.4], 5);
+        const sizes = new ResizeObserver(() => small.invalidateSize());
+        sizes.observe(target);
+        let first = true;
+        return {
+            set(at) {
+                if (!at) { pin.remove(); return; }
+                pin.setLatLng([at[0], at[1]]).addTo(small);
+                pin.getElement().classList.toggle('is-rough', !!at[2]);
+                if (first) small.setView([at[0], at[1]], at[2] ? 15 : 17, { animate: false });
+                else if (!small.getBounds().pad(-0.1).contains([at[0], at[1]])) small.setView([at[0], at[1]], Math.max(small.getZoom(), 16), { animate: false });
+                first = false;
+            },
+            remove() { sizes.disconnect(); small.remove(); }
+        };
     }
 
     /* ── Dopplungen zeigen ── */
@@ -267,7 +282,7 @@ const MAP = (() => {
                 if (!me.dot) {
                     me.ring = L.circle([at[0], at[1]], { radius: 1, color: '#1f63b8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
                     me.dot = L.circleMarker([at[0], at[1]], { radius: 8, color: '#fff', weight: 3, fillColor: '#1f63b8', fillOpacity: 1, bubblingMouseEvents: false })
-                        .on('click', () => { if (picking) endPick(me.at); else candidate({ at: me.at, title: '', address: '' }); })
+                        .on('click', () => candidate({ at: me.at, title: '', address: '' }))
                         .bindTooltip('Du bist hier', { direction: 'top', offset: [0, -8] }).addTo(map);
                     map.setView([at[0], at[1]], Math.max(map.getZoom(), 15));
                 }
@@ -293,7 +308,7 @@ const MAP = (() => {
     }
 
     return {
-        init, draw, fit, focus, candidate, pick, endPick, showGroup, clearExtras, locate,
+        init, draw, fit, focus, candidate, mini, links, showGroup, clearExtras, locate,
         here: () => me && me.at,
         locating: () => watchId !== null,
         /** Mitte des Ausschnitts, wenn er klein genug ist, um eine Suche einzugrenzen. */

@@ -35,25 +35,32 @@ function startFocus(form, input) {
 
 /* ── Ort ── */
 
-/** Ort anlegen (p = null, Vorgaben in draft) oder ändern. draft.extra: neue, noch nicht
- *  gespeicherte Kategorien; draft.asked: keine Adresse mehr zur Position suchen. */
+/** Ort anlegen (p = null, Vorgaben in draft) oder ändern. */
 async function editPoint(p, draft) {
     const isNew = !p;
     const d = Object.assign({ title: '', address: '', desc: '', at: null, cats: {}, cid: '' }, p ? SYNC.copy(p) : null, draft);
     // Gerade gefilterte Kategorien liegen für einen neuen Ort nahe.
-    if (isNew && !draft.cats) d.cats = Object.fromEntries(ui.filter.filter(findCat).map(id => [id, 1]));
+    if (isNew) d.cats = Object.fromEntries(ui.filter.filter(findCat).map(id => [id, 1]));
+    // Der nächste Ort zum Prüfen, damit man ohne Umweg über die Liste weiterkommt
+    const queue = toCheck(), place = queue.indexOf(p);
+    const nextId = place < 0 || queue.length < 2 ? null : queue[(place + 1) % queue.length].id;
 
     const form = el('div', 'form');
     const title = inputEl(d.title, 'z. B. Lieblingscafé', 300), address = inputEl(d.address, 'Straße, Ort', 500);
     const coords = inputEl(d.at ? GEO.format(d.at) : '', '52.52000, 13.40500');
+    const pasted = inputEl('', 'Link, Plus Code oder Koordinaten');
     const desc = el('textarea');
     desc.rows = 3;
     desc.maxLength = 10000;
     desc.value = d.desc;
-    const status = el('p', 'hint'), hits = el('ul', 'hits');
+    const status = el('p', 'hint'), hits = el('ul', 'hits'), links = el('p', 'map-links'), mapBox = el('div', 'mini-map');
     status.setAttribute('role', 'status');
+    mapBox.setAttribute('role', 'region');
+    mapBox.setAttribute('aria-label', 'Position auf der Karte');
     const roughRow = el('p', 'warn'), nearBox = el('p', 'warn');
+    let small = null;   // kleine Karte, sobald der Flyover offen ist
 
+    /* Position */
     let coordsShown = coords.value;
     /** Position aus dem Feld; unverändert bleibt sie so genau, wie sie war. */
     function readAt() {
@@ -73,48 +80,104 @@ async function editPoint(p, draft) {
         coords.classList.toggle('invalid', !!typed && !at);
         roughRow.hidden = !(at && at[2]);
         reverseBtn.disabled = !at;
+        if (small) small.set(at);
+        MAP.links(links, { title: title.value.trim(), address: address.value.trim(), at, cid: d.cid });
         const close = at ? DUPES.near(at, ui.radius, p && p.id) : [];
         nearBox.hidden = !close.length;
         nearBox.textContent = close.length ? 'Im Umkreis von ' + GEO.distance(ui.radius) + ' schon gespeichert: ' +
             close.slice(0, 3).map(x => titleOf(x.p) + ' (' + GEO.distance(x.m) + ')').join(', ') + (close.length > 3 ? ' und ' + (close.length - 3) + ' weitere' : '') : '';
     }
 
-    const searchBtn = button('Position suchen', 'ghost', async () => {
-        const text = address.value.trim() || title.value.trim();
+    function showHits(list) {
+        hits.textContent = '';
+        list.forEach(h => hits.appendChild(hitItem(h, () => {
+            hits.textContent = status.textContent = '';
+            address.value = h.address || address.value;
+            if (!title.value.trim()) title.value = h.title;
+            setAt(h.at);
+        })));
+    }
+
+    const searchBtn = button('Position suchen', 'ghost', () => searchFor(address.value.trim() || title.value.trim()));
+
+    async function searchFor(text) {
         hits.textContent = '';
         if (!text) { status.textContent = 'Erst eine Adresse eintragen.'; return; }
         status.textContent = 'Suche …';
         try {
-            const list = await GEO.search(text, d.at || MAP.center(), 6);
+            const list = await GEO.search(text, readAt() || MAP.center(), 6);
             status.textContent = list.length ? '' : 'Nichts gefunden.';
-            list.forEach(h => hits.appendChild(hitItem(h, () => {
-                hits.textContent = '';
-                address.value = h.address || address.value;
-                if (!title.value.trim()) title.value = h.title;
-                setAt(h.at);
-            })));
+            showHits(list);
         } catch (e) { status.textContent = 'Die Suche ist gerade nicht erreichbar.'; }
-    });
+    }
 
     /** Adresse zur Position; quiet: im Hintergrund, nur falls noch keine dasteht. */
     async function fillAddress(quiet) {
         const at = readAt();
-        if (!at) return;
+        if (!at || (quiet && address.value.trim())) return;
         if (!quiet) status.textContent = 'Suche …';
         try {
             const text = await GEO.reverse(at);
             if (!quiet) status.textContent = text ? '' : 'Keine Adresse in der Nähe gefunden.';
-            if (text && (!quiet || !address.value.trim())) address.value = text;
+            if (!text || (quiet && address.value.trim())) return;
+            const clean = !isDirty();
+            address.value = text;
+            if (clean) saved = state();   // von selbst ergänzt, keine Eingabe
         } catch (e) { if (!quiet) status.textContent = 'Die Suche ist gerade nicht erreichbar.'; }
     }
 
     const reverseBtn = button('Adresse zur Position', 'ghost', () => fillAddress(false));
     const posActions = el('div', 'actions');
-    posActions.append(searchBtn, button('Auf der Karte wählen', 'ghost', () => finish('pick')), reverseBtn);
+    posActions.append(searchBtn, reverseBtn);
     roughRow.append('Position nur ungefähr. ', button('Stimmt so', 'link', () => { const at = readAt(); setAt([at[0], at[1], 0]); }));
 
+    /* Aus Google Maps: Eingefügtes wird sofort übernommen. */
+    let reading = 0;
+    async function takePasted(searchToo) {
+        const text = pasted.value.trim(), run = ++reading;
+        if (!text) return;
+        if (!GEO.readable(text)) {
+            if (searchToo) searchFor(text);
+            return;
+        }
+        hits.textContent = '';
+        status.textContent = 'Lese Position …';
+        let found;
+        try { found = await GEO.read(text, readAt()); } catch (e) {
+            if (run === reading) status.textContent = 'Der Link lässt sich gerade nicht auflösen. Öffne ihn und kopiere die lange Adresse aus dem Browser oder den Plus Code.';
+            return;
+        }
+        if (run !== reading) return;
+        if (!found || !found.at) { status.textContent = NO_POSITION; return; }
+        const old = readAt();
+        pasted.value = '';
+        if (!title.value.trim()) title.value = found.title;
+        if (!d.cid) d.cid = found.cid;
+        setAt(found.at);
+        fillAddress(true);
+        status.textContent = found.at[2] ? 'Der Link enthält nur eine ungefähre Position. Setz den Punkt in der Karte genauer.'
+            : 'Position übernommen' + (old ? ', ' + GEO.distance(GEO.meters(old, found.at)) + ' neben der bisherigen.' : '.');
+    }
+    const pasteRow = el('div', 'inline');
+    const pasteField = field('Aus Google Maps übernehmen', pasted);
+    pasteRow.append(pasted, button('Einfügen', 'ghost', async () => {
+        try { pasted.value = await navigator.clipboard.readText(); } catch (e) {
+            status.textContent = 'Der Browser gibt die Zwischenablage nicht frei. Füge den Text im Feld ein.';
+            pasted.focus();
+            return;
+        }
+        takePasted(true);
+    }, 'Aus der Zwischenablage'));
+    pasteField.appendChild(pasteRow);
+    pasted.addEventListener('input', () => {
+        const text = pasted.value;
+        // Beim Tippen kurz warten, Eingefügtes ist schon vollständig.
+        setTimeout(() => { if (pasted.value === text) takePasted(false); }, 500);
+    });
+    onEnter(pasted, () => takePasted(true));
+
     /* Kategorien; neue entstehen erst beim Speichern. */
-    const chips = el('div', 'chips'), extra = d.extra || [];
+    const chips = el('div', 'chips'), extra = [];
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', 'Kategorien');
     function drawChips() {
@@ -147,68 +210,94 @@ async function editPoint(p, draft) {
     catAdd.append(catName, button('Hinzufügen', 'ghost', addCat));
     catField.append(el('span', 'field-label', 'Kategorien'), chips, catAdd);
 
-    form.append(field('Titel', title), field('Adresse', address), field('Koordinaten', coords), posActions, status, hits, roughRow, nearBox, field('Beschreibung', desc), catField);
-    coords.addEventListener('input', refresh);
+    form.append(field('Titel', title), pasteField, status, hits, mapBox, links, roughRow, nearBox,
+        field('Koordinaten', coords), field('Adresse', address), posActions, field('Beschreibung', desc), catField);
+    [title, address, coords].forEach(i => i.addEventListener('input', refresh));
     onEnter(address, () => searchBtn.click());
     onEnter(catName, addCat);
     onEnter(title, () => finish('save'));
     onEnter(coords, () => finish('save'));
 
+    /* Ungespeichertes erkennen */
+    function state() {
+        return JSON.stringify([title.value.trim(), address.value.trim(), desc.value.trim(), coords.value.trim(), d.at, Object.keys(d.cats).sort(), catName.value.trim()]);
+    }
+    let saved = state();
+    function isDirty() { return state() !== saved; }
+
     drawChips();
     refresh();
-    if (isNew && d.at && !d.address && !d.asked) fillAddress(true);
 
     let closeForm = null;
+    /** Schließt mit „save“ oder „next“, wenn die Angaben reichen. */
     function finish(what) {
-        addCat();
-        if (what === 'save') {
-            if (coords.value.trim() && !readAt()) {
-                status.textContent = 'Die Koordinaten sind nicht lesbar. Erwartet wird Breite, Länge, z. B. 52.52, 13.405.';
-                coords.focus();
-                return;
-            }
-            if (!title.value.trim() && !address.value.trim() && !readAt()) {
-                status.textContent = 'Bitte mindestens Titel, Adresse oder Koordinaten eintragen.';
-                title.focus();
-                return;
-            }
+        if (coords.value.trim() && !readAt()) {
+            status.textContent = 'Die Koordinaten sind nicht lesbar. Erwartet wird Breite, Länge, z. B. 52.52, 13.405.';
+            coords.focus();
+            return;
         }
+        if (!title.value.trim() && !address.value.trim() && !readAt()) {
+            status.textContent = 'Bitte mindestens Titel, Adresse oder Koordinaten eintragen.';
+            title.focus();
+            return;
+        }
+        addCat();
         closeForm(what);
     }
 
+    /** Bei Esc oder Klick daneben: Ungespeichertes nicht einfach wegwerfen. */
+    async function guard() {
+        if (!isDirty()) return true;
+        const answer = await openFlyover({
+            title: 'Änderungen speichern?', message: 'Du hast an diesem Ort etwas geändert, das noch nicht gespeichert ist.',
+            buttons: [{ label: 'Zurück', value: null, kind: 'ghost' }, { label: 'Verwerfen', value: 'drop', kind: 'ghost' }, { label: 'Speichern', value: 'save', kind: 'primary', autofocus: true }]
+        });
+        if (answer === 'save') finish('save');
+        return answer === 'drop';
+    }
+
+    const isRough = !isNew && (!d.at || !!d.at[2]);
     const result = await openFlyover({
-        title: isNew ? 'Neuer Ort' : 'Ort bearbeiten', body: form, wide: true, keep: true, focus: startFocus(form, title),
-        onOpen: close => { closeForm = close; },
+        title: isNew ? 'Neuer Ort' : 'Ort bearbeiten', body: form, wide: true, guard, focus: startFocus(form, isRough ? pasted : title),
+        onOpen: close => {
+            closeForm = close;
+            small = MAP.mini(mapBox, at => {
+                status.textContent = '';
+                setAt(at);
+                fillAddress(true);
+            });
+            small.set(d.at);
+            if (isNew) fillAddress(true);
+        },
         buttons: [
             !isNew && { label: 'Löschen', kind: 'danger', value: 'delete' },
             { label: 'Abbrechen', kind: 'ghost', value: null },
-            { label: 'Speichern', kind: 'primary', onClick: () => finish('save') }
+            { label: 'Speichern', kind: nextId ? 'ghost' : 'primary', onClick: () => finish('save') },
+            nextId && { label: 'Speichern und weiter', kind: 'primary', onClick: () => finish('next') }
         ].filter(Boolean)
     });
+    reading++;
+    small.remove();
 
-    const typed = { title: title.value.trim(), address: address.value.trim(), desc: desc.value.trim(), at: readAt(), cats: d.cats };
-
-    if (result === 'pick') {
-        const at = await MAP.pick(typed.at);
-        editPoint(p, Object.assign(typed, { cid: d.cid, extra, asked: !!typed.address }, at ? { at } : null));
-        return;
-    }
     if (result === 'delete') {
         undoable('„' + titleOf(p) + '“ gelöscht.', () => deletePoint(p.id));
         return;
     }
-    if (result !== 'save') return;
+    if (result !== 'save' && result !== 'next') return;
     extra.forEach(c => {
-        if (!typed.cats[c.id]) return;
-        delete typed.cats[c.id];
-        typed.cats[ensureCat(c.name).id] = 1;
+        if (!d.cats[c.id]) return;
+        delete d.cats[c.id];
+        d.cats[ensureCat(c.name).id] = 1;
     });
+    const typed = { title: title.value, address: address.value, desc: desc.value, at: readAt(), cats: d.cats, cid: d.cid };
     const target = p && findPoint(p.id);   // kann inzwischen in einem anderen Tab gelöscht sein
-    const clean = sanitizePoint(Object.assign({}, target || p || { cid: d.cid }, typed));
+    const clean = sanitizePoint(Object.assign({}, target || p, typed));
     if (target) Object.assign(target, clean); else store.points.push(clean);
     delete ui.tried[clean.id];
     commit();
     MAP.clearExtras();
+    const next = result === 'next' && findPoint(nextId);
+    if (next) { editPoint(next); return; }
     // Passt der Filter nicht dazu, wäre der Ort sonst gleich unsichtbar.
     if (!isVisible(clean)) resetFilter();
     if (clean.at) MAP.focus(clean);
@@ -367,7 +456,7 @@ async function importSources(sources) {
     body.append(names, summary);
     count();
     const ok = await openFlyover({
-        title: 'Orte importieren', body, wide: true, keep: true,
+        title: 'Orte importieren', body, wide: true, sticky: true,
         buttons: [{ label: 'Abbrechen', value: false, kind: 'ghost' }, { label: 'Importieren', value: true, kind: 'primary', autofocus: true }]
     });
     if (!ok || !chosen().length) return;

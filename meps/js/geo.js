@@ -1,5 +1,7 @@
-/* Meps – Koordinaten lesen, Google-Links deuten und Adressen suchen (ohne Oberfläche).
+/* Meps – Koordinaten, Plus Codes und Karten-Links lesen, Adressen suchen (ohne Oberfläche).
  *
+ * Kurzlinks (maps.app.goo.gl) darf der Browser nicht selbst auflösen. Wohin sie führen,
+ * fragt die Seite über Globalping ab (api.globalping.io, wie Web Statt), siehe resolve().
  * Gesucht wird bei Photon (photon.komoot.io, Daten von OpenStreetMap), höchstens eine
  * Anfrage pro Sekunde. Positionen haben überall die Form [Breite, Länge, ungefähr?],
  * siehe state.js.
@@ -110,6 +112,55 @@ const GEO = (() => {
         return { at, cid: cid ? cid.toString() : '', title: parseCoords(name) ? '' : name };
     }
 
+    /* ── Plus Codes (Open Location Code) ── */
+
+    const OLC = '23456789CFGHJMPQRVWX';
+    const OLC_STEPS = [20, 1, 0.05, 0.0025, 0.000125];
+    const OLC_FULL = /^[2-9C][2-9CFGHJMPQRV][2-9CFGHJMPQRVWX]{6}\+[2-9CFGHJMPQRVWX]{2,7}$/;
+    const OLC_ANY = /(?:^|[\s,])((?:[2-9CFGHJMPQRVWX]{2}){1,4}\+[2-9CFGHJMPQRVWX]{2,7})(?=$|[\s,])/i;
+
+    /** Vollständiger Code → { lat, lon } der Mitte des Felds (10 Stellen: etwa 14 × 9 m). */
+    function fromPlusCode(code) {
+        const digits = Array.from(code.replace('+', ''), ch => OLC.indexOf(ch));
+        let lat = -90, lon = -180, h = 0, w = 0;
+        for (let i = 0; i + 1 < digits.length && i < 10; i += 2) {
+            h = w = OLC_STEPS[i / 2];
+            lat += digits[i] * h;
+            lon += digits[i + 1] * w;
+        }
+        digits.slice(10).forEach(d => {
+            h /= 5;
+            w /= 4;
+            lat += Math.floor(d / 4) * h;
+            lon += d % 4 * w;
+        });
+        return { lat: lat + h / 2, lon: lon + w / 2 };
+    }
+
+    /** Kurzer Code ("W7JQ+PX") → der nächstgelegene passende Ort um near. */
+    function nearPlusCode(short, near) {
+        const missing = 8 - short.indexOf('+'), size = OLC_STEPS[missing / 2 - 1];
+        let lat = near[0] + 90, lon = near[1] + 180, prefix = '';
+        for (let i = 0; i < missing / 2; i++) {
+            const y = Math.floor(lat / OLC_STEPS[i] + 1e-9), x = Math.floor(lon / OLC_STEPS[i] + 1e-9);
+            prefix += OLC[y] + OLC[x];
+            lat -= y * OLC_STEPS[i];
+            lon -= x * OLC_STEPS[i];
+        }
+        const c = fromPlusCode(prefix + short);
+        const pull = (v, ref) => v - ref > size / 2 ? v - size : ref - v > size / 2 ? v + size : v;
+        return makeAt(pull(c.lat, near[0]), pull(c.lon, near[1]));
+    }
+
+    /** Plus Code im Text → { code, full, place } oder null; place ist der Ort dahinter. */
+    function parsePlusCode(text) {
+        const m = String(text || '').match(OLC_ANY);
+        if (!m) return null;
+        const code = m[1].toUpperCase(), full = code.indexOf('+') === 8;
+        if (full && !OLC_FULL.test(code)) return null;
+        return { code, full, place: text.replace(m[1], ' ').replace(/[\s,]+/g, ' ').trim() };
+    }
+
     /* ── Suche ── */
 
     let last = 0;
@@ -152,6 +203,58 @@ const GEO = (() => {
         return request('reverse', { lat: at[0], lon: at[1], lang: 'de', limit: 1 }).then(list => list.length ? list[0].address : '');
     }
 
+    const RESOLVER = 'https://api.globalping.io/v1/measurements';
+
+    /** Kurzlink → langer Link. Ein Messpunkt ruft ihn auf und meldet die Weiterleitung. */
+    async function resolve(url) {
+        const u = new URL(url), ask = async (path, options) => {
+            const res = await fetch(RESOLVER + path, Object.assign({ credentials: 'omit', signal: AbortSignal.timeout(TIMEOUT) }, options));
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        };
+        const { id } = await ask('', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'http', target: u.hostname, limit: 1, locations: [{ magic: 'EU' }],
+                measurementOptions: { protocol: 'HTTPS', request: { method: 'HEAD', path: u.pathname } } })
+        });
+        for (let i = 0; i < 25; i++) {
+            await new Promise(done => { setTimeout(done, 400); });
+            const m = await ask('/' + id);
+            if (m.status === 'in-progress') continue;
+            const headers = (((m.results || [])[0] || {}).result || {}).headers || {};
+            const to = [].concat(headers.location || [])[0];
+            if (!to) return null;
+            // Manche Länder schalten eine Einwilligungsseite davor.
+            const next = new URL(to, url);
+            return /^consent\./.test(next.hostname) ? next.searchParams.get('continue') : next.href;
+        }
+        throw new Error('Keine Antwort');
+    }
+
+    /** Deutet, was jemand aus einer Karten-App kopiert hat: Link (auch kurz, auch mitten im
+     *  geteilten Text), Plus Code oder Koordinaten. near hilft bei kurzen Plus Codes.
+     *  Liefert { at, title, cid } – at null, wenn keine Position darin steckt – oder null,
+     *  wenn es keins davon ist. Fehler = Dienst nicht erreichbar. */
+    async function read(text, near) {
+        text = String(text || '').trim();
+        const at = parseCoords(text);
+        if (at) return { at, title: '', cid: '' };
+        const url = (text.match(/https?:\/\/\S+/) || [])[0];
+        if (url) {
+            let link = parseLink(url);
+            if (link && link.short) link = parseLink(await resolve(url)) || { at: null, title: '', cid: '' };
+            return link;
+        }
+        const plus = parsePlusCode(text);
+        if (!plus) return null;
+        if (plus.full) { const c = fromPlusCode(plus.code); return { at: makeAt(c.lat, c.lon), title: '', cid: '' }; }
+        const ref = near || (plus.place ? ((await search(plus.place, null, 1))[0] || {}).at : null);
+        return { at: ref ? nearPlusCode(plus.code, ref) : null, title: '', cid: '' };
+    }
+
+    /** Ohne Abfrage erkennbar, dass read() damit etwas anfangen kann? */
+    function readable(text) { return !!(parseCoords(text) || /https?:\/\/\S+/.test(text) || parsePlusCode(text)); }
+
     function plainName(s) {
         return String(s || '').toLowerCase().replace(/stra(ß|ss)e/g, 'str').replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
@@ -189,5 +292,5 @@ const GEO = (() => {
         return hit ? { at: makeAt(hit.at[0], hit.at[1], !exact), address: hit.address } : null;
     }
 
-    return { meters, distance, format, parseCoords, parseLink, search, reverse, improve, choose };
+    return { meters, distance, format, parseCoords, parseLink, read, readable, search, reverse, improve, choose };
 })();
