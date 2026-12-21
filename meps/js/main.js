@@ -414,8 +414,10 @@ function download(name, text) {
     });
 
     $('btnExport').addEventListener('click', () => {
-        const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-        download('meps-' + day + '.json', JSON.stringify(IMPORTER.backup(), null, 2));
+        // meps-2026-12-21-14-05.json: Datum und Uhrzeit (Ortszeit), sortiert sich richtig
+        const now = new Date(), stamp = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes()]
+            .map(n => String(n).padStart(2, '0')).join('-');
+        download('meps-' + stamp + '.json', JSON.stringify(IMPORTER.backup(), null, 2));
         exported = JSON.stringify(SYNC.plain(store));
         renderAll();
     });
