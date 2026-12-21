@@ -178,6 +178,10 @@ async function editPoint(p, draft) {
 
     /* Kategorien; neue entstehen erst beim Speichern. */
     const chips = el('div', 'chips'), extra = [];
+    // Eingeklappt wie in der Übersicht, nur was zum Ort gehört, steht offen. Merkt sich nichts.
+    const folded = new Set(Object.keys(ui.folded));
+    Object.keys(d.cats).forEach(id => { const c = findCat(id); if (c) catPath(c).forEach(x => folded.delete(x.id)); });
+    const fold = { closed: id => folded.has(id), set: (id, closed) => { if (closed) folded.add(id); else folded.delete(id); } };
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', 'Kategorien');
     function drawChips() {
@@ -190,11 +194,12 @@ async function editPoint(p, draft) {
             b.addEventListener('click', () => {
                 if (d.cats[c.id]) delete d.cats[c.id]; else d.cats[c.id] = 1;
                 b.setAttribute('aria-pressed', String(!!d.cats[c.id]));
+                markFolded(chips);
             });
             return b;
         }
         chips.textContent = '';
-        catChips(chips, c => chip({ id: c.id, name: c.name, color: COLORS[c.color], title: c.parent ? catLabel(c) : '' }));
+        catChips(chips, c => chip({ id: c.id, name: c.name, color: COLORS[c.color], title: c.parent ? catLabel(c) : '' }), fold);
         extra.forEach(c => chips.appendChild(chip(c)));
         chips.hidden = !chips.children.length;
     }

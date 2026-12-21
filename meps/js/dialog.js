@@ -34,20 +34,50 @@ function dot(colors, rough) {
     return d;
 }
 
-/** Kategorie-Knöpfe als Baum: Eine Kategorie mit Unterkategorien steht mit ihnen in einer
- *  eigenen Gruppe, jede tiefere Ebene darin eingerückt. make(c, depth) baut einen Knopf. */
-function catChips(box, make) {
+/** Kategorie-Knöpfe als Baum. Eine Kategorie mit Unterkategorien bekommt eine eigene Zeile
+ *  mit Pfeil zum Ein- und Ausklappen; alles darunter steht eingerückt hinter einer Linie,
+ *  zuerst die ohne eigene Unterkategorien, dann die mit. make(c, depth) baut einen Knopf,
+ *  fold = { closed(id), set(id, closed) } kennt und merkt sich, was eingeklappt ist. */
+function catChips(box, make, fold) {
+    const hasKids = c => store.cats.some(x => x.parent === c.id);
     (function walk(parent, into, depth) {
-        subCats(parent).forEach(c => {
+        const list = subCats(parent);
+        list.filter(c => !hasKids(c)).concat(list.filter(hasKids)).forEach(c => {
             const b = make(c, depth);
             if (depth) b.classList.add('chip-sub');
-            if (!subCats(c.id).length) { into.appendChild(b); return; }
-            const group = el('div', 'chip-group');
-            group.appendChild(b);
-            into.appendChild(group);
-            walk(c.id, group, depth + 1);
+            if (!hasKids(c)) { into.appendChild(b); return; }
+            const node = el('div', 'chip-node'), head = el('div', 'chip-head'), kids = el('div', 'chip-kids'), tw = el('button', 'twisty');
+            tw.type = 'button';
+            tw.dataset.fold = c.id;
+            const show = open => {
+                kids.hidden = !open;
+                tw.setAttribute('aria-expanded', String(open));
+                tw.setAttribute('aria-label', (open ? 'Einklappen: ' : 'Ausklappen: ') + c.name);
+            };
+            show(!fold.closed(c.id));
+            tw.addEventListener('click', () => {
+                const open = kids.hidden;
+                show(open);
+                fold.set(c.id, !open);
+                markFolded(box);
+            });
+            head.append(tw, b);
+            node.append(head, kids);
+            into.appendChild(node);
+            walk(c.id, kids, depth + 1);
         });
     })('', box, 0);
+    markFolded(box);
+}
+
+/** Eingeklappt, aber darin ist etwas gewählt: Der Pfeil bekommt einen Punkt. */
+function markFolded(box) {
+    box.querySelectorAll('.chip-node').forEach(n => {
+        const kids = n.querySelector(':scope > .chip-kids'), head = n.querySelector(':scope > .chip-head');
+        const hidden = kids.hidden && !!kids.querySelector('.chip[aria-pressed="true"]');
+        head.classList.toggle('has-pick', hidden);
+        head.querySelector('.twisty').title = hidden ? 'Darin ist etwas gewählt' : '';
+    });
 }
 
 let toastTimer = 0;

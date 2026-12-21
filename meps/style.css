@@ -240,11 +240,45 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .chip[aria-pressed="true"] { border-color: var(--primary-strong); background: var(--primary-light); color: var(--theme-text-strong); font-weight: 600; }
 .chip .count { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 
-/* Unterkategorien: Die Oberkategorie steht vorn, darunter liegende folgen in derselben
-   Zeile; jede tiefere Ebene beginnt eine eigene, eingerückte Zeile mit Linie davor. */
-.chip-group { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.chip-group .chip-group { padding-left: 12px; border-left: 2px solid var(--border); }
+/* Unterkategorien: Jede Oberkategorie hat eine eigene Zeile mit Pfeil, alles darunter steht
+   eingerückt hinter einer Linie, die unter dem Pfeil beginnt. */
+.chip-node { flex: 1 1 100%; min-width: 0; }
+.chip-head { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.chip-kids { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px 13px; padding-left: 13px; border-left: 2px solid var(--border); }
+.chip-kids[hidden] { display: none; }
 .chip-sub { min-height: 30px; padding: 3px 10px 3px 8px; font-size: 12.5px; }
+.twisty {
+    position: relative;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-left: -2px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.twisty::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateX(-1px) rotate(-45deg);
+    transition: transform .15s;
+}
+.twisty[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg); }
+.twisty:hover { background: var(--primary-light); color: var(--text); }
+.chip-head.has-pick > .chip { border-style: dashed; border-color: var(--primary-strong); }
+.chip-head.has-pick .twisty::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary-strong); }
+@media (prefers-reduced-motion: reduce) { .twisty::before { transition: none; } }
+
+.fold-bar { display: flex; gap: 14px; margin: -4px 0 8px; }
+.fold-bar[hidden] { display: none; }
 
 /* ── Suche ── */
 

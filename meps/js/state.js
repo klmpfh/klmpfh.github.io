@@ -139,7 +139,8 @@ function loadUi() {
         sort: ['name', 'new', 'near'].includes(u.sort) ? u.sort : 'name',
         radius: Number.isFinite(u.radius) ? Math.max(1, Math.min(5000, u.radius)) : 50,
         open: u.open && typeof u.open === 'object' ? u.open : {},
-        tried: u.tried && typeof u.tried === 'object' ? u.tried : {}   // Namenssuche ohne Ergebnis: { Ort-Kennung: 1 }
+        tried: u.tried && typeof u.tried === 'object' ? u.tried : {},  // Namenssuche ohne Ergebnis: { Ort-Kennung: 1 }
+        folded: u.folded && typeof u.folded === 'object' ? u.folded : {}   // eingeklappte Oberkategorien: { Kennung: 1 }
     };
 }
 

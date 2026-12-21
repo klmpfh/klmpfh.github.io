@@ -65,6 +65,22 @@ function resetFilter() {
     renderPlaces();
 }
 
+/** Oberkategorien, die man einklappen kann. */
+function foldable() { return store.cats.filter(c => store.cats.some(x => x.parent === c.id)).map(c => c.id); }
+
+function renderFoldBar() {
+    const ids = foldable(), closed = ids.filter(id => ui.folded[id]).length;
+    $('foldBar').hidden = !ids.length;
+    $('btnFoldAll').disabled = closed === ids.length;
+    $('btnUnfoldAll').disabled = !closed;
+}
+
+function foldAll(closed) {
+    ui.folded = closed ? Object.fromEntries(foldable().map(id => [id, 1])) : {};
+    saveUi();
+    renderChips();
+}
+
 function renderChips() {
     const box = $('chips'), counts = {}, up = {};
     let without = 0;
@@ -78,7 +94,8 @@ function renderChips() {
     });
     const known = ui.filter.filter(id => id === NO_CAT ? without && store.cats.length : findCat(id));
     if (known.length !== ui.filter.length) { ui.filter = known; saveUi(); }
-    const focused = document.activeElement && document.activeElement.dataset.cat;
+    const active = document.activeElement, focused = active && (active.dataset.cat ? '[data-cat="' + active.dataset.cat + '"]'
+        : active.dataset.fold ? '[data-fold="' + active.dataset.fold + '"]' : '');
     function chip(c) {
         const b = el('button', 'chip');
         b.type = 'button';
@@ -94,13 +111,22 @@ function renderChips() {
         return b;
     }
     box.textContent = '';
+    Object.keys(ui.folded).forEach(id => { if (!findCat(id)) delete ui.folded[id]; });
     catChips(box, c => {
         const b = chip({ id: c.id, name: c.name, color: COLORS[c.color], n: counts[c.id] || 0 });
         if (c.parent) b.title = catLabel(c);
         return b;
+    }, {
+        closed: id => !!ui.folded[id],
+        set: (id, closed) => {
+            if (closed) ui.folded[id] = 1; else delete ui.folded[id];
+            saveUi();
+            renderFoldBar();
+        }
     });
     if (without && store.cats.length) box.appendChild(chip({ id: NO_CAT, name: 'Ohne Kategorie', color: NO_CAT_COLOR, n: without }));
-    if (focused) { const f = box.querySelector('[data-cat="' + focused + '"]'); if (f) f.focus(); }
+    if (focused) { const f = box.querySelector(focused); if (f) f.focus(); }
+    renderFoldBar();
     $('chipsHint').textContent = !store.cats.length ? 'Noch keine Kategorien. Du legst sie hier oder beim Speichern eines Orts an.'
         : ui.filter.length ? 'Karte und Liste zeigen nur die gewählten.' : 'Tippe welche an, um nur diese zu zeigen.';
     $('btnAllCats').hidden = !ui.filter.length;
@@ -363,6 +389,8 @@ function download(name, text) {
 
     $('btnAllCats').addEventListener('click', () => { ui.filter = []; saveUi(); renderPlaces(); });
     $('btnCats').addEventListener('click', e => editCats(e.currentTarget));
+    $('btnFoldAll').addEventListener('click', () => foldAll(true));
+    $('btnUnfoldAll').addEventListener('click', () => foldAll(false));
     $('filterText').addEventListener('input', () => { listLimit = PAGE; renderPlaces(); });
     $('sort').addEventListener('change', () => { ui.sort = $('sort').value; saveUi(); renderPlaces(); });
     $('btnMore').addEventListener('click', () => { listLimit += PAGE; renderPlaces(); });
