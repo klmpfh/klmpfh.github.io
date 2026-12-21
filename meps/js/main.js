@@ -34,12 +34,28 @@ function undoable(message, change) {
 
 /* ── Filter ── */
 
-function isVisible(p) {
-    if (ui.filter.length && !ui.filter.some(id => id === NO_CAT ? !Object.keys(p.cats).length : p.cats[id])) return false;
+/** Gewählte Kategorie zählt mit allem, was darunter liegt. */
+function filterIds() {
+    const ids = new Set();
+    ui.filter.forEach(id => { if (id === NO_CAT) ids.add(NO_CAT); else catTree(id).forEach(x => ids.add(x)); });
+    return ids;
+}
+
+function isVisible(p, ids) {
+    if (ui.filter.length) {
+        ids = ids || filterIds();
+        const own = Object.keys(p.cats);
+        if (!(own.length ? own.some(id => ids.has(id)) : ids.has(NO_CAT))) return false;
+    }
     const words = norm($('filterText').value).split(' ').filter(Boolean);
     if (!words.length) return true;
     const text = norm([p.title, p.address, p.desc].join(' '));
     return words.every(w => text.includes(w));
+}
+
+function visiblePoints() {
+    const ids = filterIds();
+    return store.points.filter(p => isVisible(p, ids));
 }
 
 function resetFilter() {
@@ -50,34 +66,41 @@ function resetFilter() {
 }
 
 function renderChips() {
-    const box = $('chips'), counts = {};
+    const box = $('chips'), counts = {}, up = {};
     let without = 0;
+    // Eine Kategorie zählt jeden Ort einmal, auch die aus ihren Unterkategorien.
+    store.cats.forEach(c => { up[c.id] = catPath(c).map(x => x.id); });
     store.points.forEach(p => {
-        const ids = Object.keys(p.cats);
+        const ids = Object.keys(p.cats), all = new Set();
         if (!ids.length) without++;
-        ids.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+        ids.forEach(id => (up[id] || []).forEach(x => all.add(x)));
+        all.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
     });
     const known = ui.filter.filter(id => id === NO_CAT ? without && store.cats.length : findCat(id));
     if (known.length !== ui.filter.length) { ui.filter = known; saveUi(); }
     const focused = document.activeElement && document.activeElement.dataset.cat;
-    box.textContent = '';
-    sortedCats().map(c => ({ id: c.id, name: c.name, color: COLORS[c.color], n: counts[c.id] || 0 }))
-        .concat(without && store.cats.length ? { id: NO_CAT, name: 'Ohne Kategorie', color: NO_CAT_COLOR, n: without } : [])
-        .forEach(c => {
-            const b = el('button', 'chip');
-            b.type = 'button';
-            b.dataset.cat = c.id;
-            b.setAttribute('aria-pressed', String(ui.filter.includes(c.id)));
-            b.append(dot([c.color]), c.name, el('span', 'count', c.n.toLocaleString('de-DE')));
-            b.addEventListener('click', () => {
-                ui.filter = ui.filter.includes(c.id) ? ui.filter.filter(x => x !== c.id) : ui.filter.concat(c.id);
-                listLimit = PAGE;
-                saveUi();
-                renderPlaces();
-            });
-            box.appendChild(b);
-            if (focused === c.id) b.focus();
+    function chip(c) {
+        const b = el('button', 'chip');
+        b.type = 'button';
+        b.dataset.cat = c.id;
+        b.setAttribute('aria-pressed', String(ui.filter.includes(c.id)));
+        b.append(dot([c.color]), c.name, el('span', 'count', c.n.toLocaleString('de-DE')));
+        b.addEventListener('click', () => {
+            ui.filter = ui.filter.includes(c.id) ? ui.filter.filter(x => x !== c.id) : ui.filter.concat(c.id);
+            listLimit = PAGE;
+            saveUi();
+            renderPlaces();
         });
+        return b;
+    }
+    box.textContent = '';
+    catChips(box, c => {
+        const b = chip({ id: c.id, name: c.name, color: COLORS[c.color], n: counts[c.id] || 0 });
+        if (c.parent) b.title = catLabel(c);
+        return b;
+    });
+    if (without && store.cats.length) box.appendChild(chip({ id: NO_CAT, name: 'Ohne Kategorie', color: NO_CAT_COLOR, n: without }));
+    if (focused) { const f = box.querySelector('[data-cat="' + focused + '"]'); if (f) f.focus(); }
     $('chipsHint').textContent = !store.cats.length ? 'Noch keine Kategorien. Du legst sie hier oder beim Speichern eines Orts an.'
         : ui.filter.length ? 'Karte und Liste zeigen nur die gewählten.' : 'Tippe welche an, um nur diese zu zeigen.';
     $('btnAllCats').hidden = !ui.filter.length;
@@ -88,7 +111,7 @@ function renderChips() {
 /** Kategorien, Liste und Karte neu zeichnen. */
 function renderPlaces() {
     renderChips();
-    const list = store.points.filter(isVisible), here = MAP.here();
+    const list = visiblePoints(), here = MAP.here();
     MAP.draw(list);
     const sort = ui.sort === 'near' && !here ? 'name' : ui.sort;
     const names = new Map(list.map(p => [p, titleOf(p)]));
@@ -114,7 +137,7 @@ function renderPlaces() {
 
 function listItem(p, m) {
     const li = el('li'), b = el('button', 'place'), text = el('span', 'place-text');
-    const cats = catsOf(p).map(c => c.name).join(', ');
+    const cats = catNames(p);
     b.type = 'button';
     text.appendChild(el('b', null, titleOf(p)));
     if (p.title && (p.address || p.at)) text.appendChild(el('span', 'muted', p.address || GEO.format(p.at)));
@@ -231,7 +254,7 @@ function dupeGroup(g) {
         radio.id = uid('f');
         radio.checked = p.id === keep;
         label.htmlFor = radio.id;
-        label.append(el('b', null, titleOf(p)), el('span', 'muted', [p.title && p.address, catsOf(p).map(c => c.name).join(', '), p.at[2] ? 'Position nur ungefähr' : ''].filter(Boolean).join(' · ')));
+        label.append(el('b', null, titleOf(p)), el('span', 'muted', [p.title && p.address, catNames(p), p.at[2] ? 'Position nur ungefähr' : ''].filter(Boolean).join(' · ')));
         check.type = 'checkbox';
         check.checked = true;
         check.title = 'Einbeziehen';
@@ -335,7 +358,7 @@ function download(name, text) {
         if (message) toast(message);
         renderPlaces();
     }));
-    $('btnFit').addEventListener('click', () => { MAP.clearExtras(); MAP.fit(store.points.filter(isVisible)); });
+    $('btnFit').addEventListener('click', () => { MAP.clearExtras(); MAP.fit(visiblePoints()); });
     $('btnNew').addEventListener('click', () => editPoint(null, {}));
 
     $('btnAllCats').addEventListener('click', () => { ui.filter = []; saveUi(); renderPlaces(); });

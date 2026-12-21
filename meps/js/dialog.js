@@ -34,6 +34,22 @@ function dot(colors, rough) {
     return d;
 }
 
+/** Kategorie-Knöpfe als Baum: Eine Kategorie mit Unterkategorien steht mit ihnen in einer
+ *  eigenen Gruppe, jede tiefere Ebene darin eingerückt. make(c, depth) baut einen Knopf. */
+function catChips(box, make) {
+    (function walk(parent, into, depth) {
+        subCats(parent).forEach(c => {
+            const b = make(c, depth);
+            if (depth) b.classList.add('chip-sub');
+            if (!subCats(c.id).length) { into.appendChild(b); return; }
+            const group = el('div', 'chip-group');
+            group.appendChild(b);
+            into.appendChild(group);
+            walk(c.id, group, depth + 1);
+        });
+    })('', box, 0);
+}
+
 let toastTimer = 0;
 
 /** Kurze Meldung am unteren Rand, wahlweise mit „Rückgängig“. */

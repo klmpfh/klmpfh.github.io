@@ -1,13 +1,14 @@
 /* Meps – Datenmodell und Speicherung (localStorage).
  *
  * Aufbau unter STORE_KEY:
- *   { version: 1, cats: [{ id, name, color }],
+ *   { version: 1, cats: [{ id, name, color, parent }],
  *     points: [{ id, title, desc, address, at, cid, cats, made }],
  *     apart: { '<id>-<id>': 1 }, stamps }
  *  - at: [Breite, Länge, 1 = nur ungefähr] oder null (noch keine Position). Ein Wert,
  *    damit der Abgleich nie die Breite der einen mit der Länge der anderen Seite mischt.
  *  - cats: { Kategorie-Kennung: 1 }, beliebig viele. Als Objekt, damit beim Abgleich
  *    jede Zuordnung für sich zählt.
+ *  - parent: Kennung der Oberkategorie oder ''. Beliebig tief, aber ohne Kreis.
  *  - cid: Kennung des Orts bei Google (aus Takeout), sonst ''.
  *  - apart: Paare, die ausdrücklich keine Dopplung sind.
  * stamps (wann welches Feld zuletzt geändert wurde) braucht nur der Abgleich, siehe sync.js.
@@ -54,7 +55,7 @@ function sanitizeCat(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const name = str(raw.name, 80).trim();
     const color = Number.isInteger(raw.color) && raw.color >= 0 && raw.color < COLORS.length ? raw.color : 0;
-    return name ? { id: okId(raw.id) ? raw.id : uid('c'), name, color } : null;
+    return name ? { id: okId(raw.id) ? raw.id : uid('c'), name, color, parent: okId(raw.parent) ? raw.parent : '' } : null;
 }
 
 function sanitizePoint(raw) {
@@ -78,12 +79,36 @@ function unique(list) {
     return list.filter(x => x && !seen.has(x.id) && seen.add(x.id));
 }
 
+/** Kreise (A unter B unter A) lösen sich, indem die Kategorie mit der kleinsten Kennung im
+ *  Kreis nach oben rückt. Entstehen können sie nur, wenn zwei Geräte gleichzeitig umsortieren
+ *  oder eine Datei so kommt; die Regel ist fest, damit beide Geräte dasselbe Ergebnis haben. */
+function breakCycles(cats) {
+    const byId = new Map(cats.map(c => [c.id, c])), done = new Set();
+    cats.forEach(start => {
+        const path = [];
+        let c = start;
+        while (c && !done.has(c.id)) {
+            const at = path.indexOf(c);
+            if (at >= 0) {
+                const ring = path.slice(at);
+                ring.reduce((a, b) => (b.id < a.id ? b : a)).parent = '';
+                break;
+            }
+            path.push(c);
+            c = c.parent ? byId.get(c.parent) : null;
+        }
+        path.forEach(x => done.add(x.id));
+    });
+}
+
 /** Beliebige Daten → gültiger Stand; Verweise auf Gelöschtes fallen weg. */
 function sanitizeStore(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
     const cats = unique((Array.isArray(raw.cats) ? raw.cats : []).map(sanitizeCat));
     const points = unique((Array.isArray(raw.points) ? raw.points : []).map(sanitizePoint));
     const catIds = new Set(cats.map(c => c.id)), ids = new Set(points.map(p => p.id));
+    cats.forEach(c => { if (c.parent === c.id || !catIds.has(c.parent)) c.parent = ''; });
+    breakCycles(cats);
     points.forEach(p => Object.keys(p.cats).forEach(id => { if (!catIds.has(id)) delete p.cats[id]; }));
     const apart = {};
     if (raw.apart && typeof raw.apart === 'object') Object.keys(raw.apart).forEach(k => {
@@ -146,23 +171,70 @@ function replaceStore(next, nextStamps) {
 function findPoint(id) { return store.points.find(p => p.id === id) || null; }
 function findCat(id) { return store.cats.find(c => c.id === id) || null; }
 
-function sortedCats() { return store.cats.slice().sort((a, b) => a.name.localeCompare(b.name, 'de')); }
+function byName(a, b) { return a.name.localeCompare(b.name, 'de'); }
+/** Direkte Unterkategorien ('' = oberste Ebene), nach Namen. */
+function subCats(id) { return store.cats.filter(c => c.parent === id).sort(byName); }
+/** Alle Kategorien als Baum der Reihe nach: jede gefolgt von ihren Unterkategorien. */
+function sortedCats() {
+    const out = [];
+    (function walk(id) { subCats(id).forEach(c => { out.push(c); walk(c.id); }); })('');
+    return out;
+}
+/** Kette von ganz oben bis zu dieser Kategorie. */
+function catPath(c) {
+    const path = [];
+    for (let x = c; x && !path.includes(x); x = x.parent && findCat(x.parent)) path.unshift(x);
+    return path;
+}
+function catDepth(c) { return catPath(c).length - 1; }
+/** „Essen › Italienisch › Pizza“ */
+function catLabel(c) { return catPath(c).map(x => x.name).join(' › '); }
+/** Diese Kennung und alle darunter, beliebig tief. */
+function catTree(id) {
+    const out = [id];
+    for (let i = 0; i < out.length; i++) store.cats.forEach(c => { if (c.parent === out[i] && !out.includes(c.id)) out.push(c.id); });
+    return out;
+}
+/** Darf id unter parent stehen? Nicht unter sich selbst oder etwas, das darunter liegt. */
+function canMoveCat(id, parent) { return !parent || !catTree(id).includes(parent); }
 function catsOf(p) { return sortedCats().filter(c => p.cats[c.id]); }
+/** Kategorien eines Orts zum Lesen; eine Oberkategorie fällt weg, wenn etwas darunter auch dabei ist. */
+function shownCats(p) {
+    const list = catsOf(p), above = new Set();
+    list.forEach(c => catPath(c).slice(0, -1).forEach(x => above.add(x.id)));
+    return list.filter(c => !above.has(c.id));
+}
+function catNames(p) { return shownCats(p).map(catLabel).join(', '); }
 function colorsOf(p) {
     const list = catsOf(p).map(c => COLORS[c.color]);
     return list.length ? list : [NO_CAT_COLOR];
 }
 
-/** Kategorie mit diesem Namen, sonst neu – mit der am seltensten benutzten Farbe. */
-function ensureCat(name, color) {
-    name = name.trim().slice(0, 80);
+/** Kategorie mit diesem Namen, sonst neu. Ohne parent legt „Essen > Italienisch > Pizza“
+ *  die ganze Kette an. Eine neue Unterkategorie bekommt die Farbe ihrer Oberkategorie,
+ *  eine neue oberste die am seltensten benutzte. Namen gibt es nur einmal. */
+function ensureCat(name, color, parent) {
+    if (parent === undefined) {
+        const parts = String(name).split(/\s*[>›]\s*/).map(s => s.trim()).filter(Boolean);
+        if (parts.length > 1) {
+            parent = '';
+            parts.slice(0, -1).forEach(part => { parent = ensureCat(part, undefined, parent).id; });
+            name = parts[parts.length - 1];
+        }
+    }
+    name = String(name).trim().slice(0, 80);
     const old = store.cats.find(c => norm(c.name) === norm(name));
-    if (old) return old;
+    const up = parent ? findCat(parent) : null;
+    if (old) {
+        // Ausdrücklich darunter verlangt: eine bisher oberste Kategorie einordnen, wenn kein Kreis entsteht
+        if (up && !old.parent && canMoveCat(old.id, up.id)) old.parent = up.id;
+        return old;
+    }
     if (!(color >= 0 && color < COLORS.length)) {
         const used = COLORS.map((x, i) => store.cats.filter(c => c.color === i).length);
-        color = used.indexOf(Math.min(...used));
+        color = up ? up.color : used.indexOf(Math.min(...used));
     }
-    const cat = { id: uid('c'), name, color };
+    const cat = { id: uid('c'), name, color, parent: up ? up.id : '' };
     store.cats.push(cat);
     return cat;
 }
@@ -173,7 +245,10 @@ function deletePoint(id) {
 }
 
 function deleteCat(id) {
+    const gone = findCat(id);
     store.cats = store.cats.filter(c => c.id !== id);
+    // Was darunter lag, rückt eine Ebene nach oben.
+    store.cats.forEach(c => { if (c.parent === id) c.parent = gone ? gone.parent : ''; });
     store.points.forEach(p => { delete p.cats[id]; });
 }
 

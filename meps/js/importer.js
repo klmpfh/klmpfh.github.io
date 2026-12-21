@@ -206,8 +206,11 @@ const IMPORTER = (() => {
     }
 
     function addBackup(data) {
-        const catId = {};
-        data.cats.forEach(c => { catId[c.id] = ensureCat(c.name, c.color).id; });
+        const catId = {}, byId = new Map(data.cats.map(c => [c.id, c]));
+        // Oberkategorien zuerst, damit ihre neue Kennung bekannt ist (die Datei ist schon ohne Kreise).
+        const depth = c => { let n = 0; for (let x = c; x.parent; x = byId.get(x.parent)) n++; return n; };
+        data.cats.slice().sort((a, b) => depth(a) - depth(b))
+            .forEach(c => { catId[c.id] = ensureCat(c.name, c.color, c.parent ? catId[c.parent] : '').id; });
         const res = add(data.points.map(p => ({ place: p, cats: Object.keys(p.cats).map(id => catId[id]) })));
         Object.keys(data.apart).forEach(k => { if (k.split('-').every(findPoint)) store.apart[k] = 1; });
         return res;

@@ -181,26 +181,32 @@ async function editPoint(p, draft) {
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', 'Kategorien');
     function drawChips() {
-        chips.textContent = '';
-        sortedCats().map(c => ({ id: c.id, name: c.name, color: COLORS[c.color] })).concat(extra).forEach(c => {
+        function chip(c) {
             const b = el('button', 'chip');
             b.type = 'button';
             b.append(dot([c.color]), c.name);
+            if (c.title) b.title = c.title;
             b.setAttribute('aria-pressed', String(!!d.cats[c.id]));
             b.addEventListener('click', () => {
                 if (d.cats[c.id]) delete d.cats[c.id]; else d.cats[c.id] = 1;
                 b.setAttribute('aria-pressed', String(!!d.cats[c.id]));
             });
-            chips.appendChild(b);
-        });
+            return b;
+        }
+        chips.textContent = '';
+        catChips(chips, c => chip({ id: c.id, name: c.name, color: COLORS[c.color], title: c.parent ? catLabel(c) : '' }));
+        extra.forEach(c => chips.appendChild(chip(c)));
         chips.hidden = !chips.children.length;
     }
-    const catName = inputEl('', 'Neue Kategorie', 80);
+    const catName = inputEl('', 'Neue Kategorie, z. B. Essen > Italienisch', 200);
     catName.setAttribute('aria-label', 'Neue Kategorie');
     function addCat() {
-        const name = catName.value.trim(), same = c => norm(c.name) === norm(name);
-        if (!name) return;
-        let c = store.cats.find(same) || extra.find(same);
+        // „Essen > Italienisch“ heißt: Italienisch unter Essen. Angelegt wird erst beim Speichern.
+        const parts = catName.value.split(/[>›]/).map(x => x.trim().slice(0, 80)).filter(Boolean);
+        if (!parts.length) return;
+        const last = norm(parts[parts.length - 1]), name = parts.join(' › ');
+        let c = parts.length === 1 && store.cats.find(x => norm(x.name) === last);
+        c = c || store.cats.find(x => norm(catLabel(x)) === norm(name)) || extra.find(x => norm(x.name) === norm(name));
         if (!c) extra.push(c = { id: uid('n'), name, color: NO_CAT_COLOR });
         d.cats[c.id] = 1;
         catName.value = '';
@@ -317,14 +323,40 @@ function hitItem(h, onClick) {
 
 /* ── Kategorien ── */
 
+/** Auswahl „Gehört zu“: oberste Ebene oder jede Kategorie, unter der id ohne Kreis stehen kann. */
+function parentSelect(id, value) {
+    const sel = el('select');
+    const top = el('option', null, 'Oberste Ebene');
+    top.value = '';
+    sel.appendChild(top);
+    sortedCats().forEach(c => {
+        if (id && !canMoveCat(id, c.id)) return;
+        const o = el('option', null, '\u2003'.repeat(catDepth(c)) + c.name);
+        o.value = c.id;
+        sel.appendChild(o);
+    });
+    sel.value = value || '';
+    return sel;
+}
+
 function editCats(anchor) {
     const body = el('div', 'form'), list = el('div', 'cat-list'), counts = {};
     store.points.forEach(p => Object.keys(p.cats).forEach(id => { counts[id] = (counts[id] || 0) + 1; }));
 
+    /** Neu aufbauen, wenn sich die Ordnung ändert; focusId bekommt danach den Fokus zurück. */
+    function draw(focusId, what) {
+        list.textContent = '';
+        sortedCats().forEach(c => list.appendChild(row(c.id)));
+        const f = focusId && list.querySelector('[data-cat="' + focusId + '"] ' + (what || 'select'));
+        if (f) f.focus();
+    }
+
     function row(id) {
         // Immer frisch nachschlagen: Ein anderer Tab kann den Stand inzwischen ersetzt haben.
-        const cat = findCat(id), n = counts[id] || 0;
+        const cat = findCat(id), n = counts[id] || 0, depth = catDepth(cat);
         const r = el('div', 'cat-row'), color = el('button', 'swatch'), palette = el('div', 'palette');
+        r.dataset.cat = id;
+        if (depth) r.style.paddingLeft = Math.min(depth, 6) * 18 + 'px';
         color.type = 'button';
         color.style.background = COLORS[cat.color];
         color.setAttribute('aria-label', 'Farbe von ' + cat.name + ' ändern');
@@ -352,40 +384,64 @@ function editCats(anchor) {
         name.addEventListener('change', () => {
             const c = findCat(id), v = name.value.trim(), twin = store.cats.find(x => x.id !== id && norm(x.name) === norm(v));
             if (!c) return;
-            if (!v || twin) {
+            if (!v || twin || /[>›]/.test(v)) {
                 name.value = c.name;
                 if (twin) toast('„' + twin.name + '“ gibt es schon.');
+                else if (v) toast('Die Zeichen > und › ordnen Kategorien unter, im Namen gehen sie nicht.');
                 return;
             }
             c.name = v;
             commit();
+            draw(id, 'input');   // Reihenfolge und Auswahl darunter folgen dem Namen
         });
+        const parent = parentSelect(id, cat.parent);
+        parent.setAttribute('aria-label', 'Gehört zu');
+        parent.title = 'Gehört zu';
+        parent.addEventListener('change', () => {
+            const c = findCat(id);
+            if (!c || !canMoveCat(id, parent.value)) { draw(id); return; }
+            c.parent = parent.value;
+            commit();
+            draw(id);
+        });
+        const kids = catTree(id).length - 1;
         const del = button('Löschen', 'danger', async b => {
             const c = findCat(id);
-            if (c && n && !await confirmFlyover({
-                title: 'Kategorie „' + c.name + '“ löschen?', message: plural(n, 'Ort bleibt', 'Orte bleiben') + ' erhalten, nur ohne diese Kategorie.',
+            const lines = [n ? plural(n, 'Ort bleibt', 'Orte bleiben') + ' erhalten, nur ohne diese Kategorie.' : '',
+                kids ? 'Was darunter liegt, rückt eine Ebene nach oben.' : ''].filter(Boolean);
+            if (c && lines.length && !await confirmFlyover({
+                title: 'Kategorie „' + c.name + '“ löschen?', message: lines.join(' '),
                 confirmLabel: 'Löschen', danger: true, anchor: b
             })) return;
-            r.remove();
             if (c) undoable('Kategorie „' + c.name + '“ gelöscht.', () => deleteCat(id));
+            draw();
         });
-        r.append(color, name, el('span', 'muted', plural(n, 'Ort', 'Orte')), del, palette);
+        r.append(color, name, parent, el('span', 'muted', plural(n, 'Ort', 'Orte')), del, palette);
         return r;
     }
 
-    sortedCats().forEach(c => list.appendChild(row(c.id)));
-    const name = inputEl('', 'z. B. Restaurants', 80);
+    draw();
+    const name = inputEl('', 'z. B. Restaurants', 200), under = parentSelect('', '');
+    under.setAttribute('aria-label', 'Gehört zu');
     function add() {
-        if (!name.value.trim()) return;
-        const before = store.cats.length, c = ensureCat(name.value);
-        if (store.cats.length > before) { list.appendChild(row(c.id)); commit(); } else toast('„' + c.name + '“ gibt es schon.');
+        const v = name.value.trim();
+        if (!v) return;
+        const before = JSON.stringify(store.cats), up = findCat(under.value);
+        const c = /[>›]/.test(v) ? ensureCat((up ? catLabel(up) + ' > ' : '') + v) : ensureCat(v, undefined, up ? up.id : '');
+        if (JSON.stringify(store.cats) !== before) { commit(); draw(); } else toast('„' + c.name + '“ gibt es schon.');
         name.value = '';
         name.focus();
+        // Die Auswahl kennt jetzt auch die neue Kategorie
+        const keep = under.value, fresh = parentSelect('', keep);
+        under.replaceChildren(...fresh.children);
+        under.value = keep;
     }
     onEnter(name, add);
-    const adder = field('Neue Kategorie', name), line = el('div', 'inline');
+    const adder = field('Neue Kategorie', name), line = el('div', 'inline'), whereLine = el('div', 'inline cat-under');
     line.append(name, button('Hinzufügen', 'primary', add));
-    adder.appendChild(line);
+    whereLine.append(el('span', 'muted', 'Gehört zu'), under);
+    adder.append(line, whereLine,
+        el('p', 'hint', 'Unterkategorien gehen beliebig tief. Du kannst auch „Essen > Italienisch > Pizza“ eintippen, fehlende Stufen entstehen dabei mit.'));
     body.append(list, adder);
     openFlyover({ title: 'Kategorien', body, wide: true, anchor, focus: startFocus(body, name), buttons: [{ label: 'Fertig', kind: 'ghost', value: true }] });
 }
@@ -429,7 +485,7 @@ async function importSources(sources) {
     const body = el('div', 'form'), summary = el('p', 'hint'), names = el('datalist');
     summary.setAttribute('role', 'status');
     names.id = uid('l');
-    sortedCats().forEach(c => { const o = el('option'); o.value = c.name; names.appendChild(o); });
+    sortedCats().forEach(c => { const o = el('option'); o.value = catLabel(c); names.appendChild(o); });
     body.append(el('p', 'hint', 'Jede Liste wird eine Kategorie, den Namen kannst du ändern. Steht ein Ort in mehreren Listen, bekommt er alle.'));
     const rows = sources.map(s => {
         const r = el('div', 'import-row'), check = el('input'), name = inputEl(s.name, 'ohne Kategorie', 80), label = el('label');

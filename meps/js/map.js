@@ -151,13 +151,13 @@ const MAP = (() => {
     }
 
     function pointBody(p) {
-        const body = el('div', 'map-popup'), cats = catsOf(p);
+        const body = el('div', 'map-popup'), cats = shownCats(p);
         body.appendChild(el('p', 'map-title', titleOf(p)));
         if (p.address && p.title) body.appendChild(el('p', null, p.address));
         body.appendChild(el('p', 'muted', GEO.format(p.at) + (me ? ' · ' + GEO.distance(GEO.meters(me.at, p.at)) + ' entfernt' : '')));
         if (cats.length) {
             const row = el('p', 'tags');
-            cats.forEach(c => { const t = el('span', 'tag'); t.append(dot([COLORS[c.color]]), c.name); row.appendChild(t); });
+            cats.forEach(c => { const t = el('span', 'tag'); t.append(dot([COLORS[c.color]]), catLabel(c)); row.appendChild(t); });
             body.appendChild(row);
         }
         if (p.desc) {

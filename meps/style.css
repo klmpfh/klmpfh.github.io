@@ -240,6 +240,12 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .chip[aria-pressed="true"] { border-color: var(--primary-strong); background: var(--primary-light); color: var(--theme-text-strong); font-weight: 600; }
 .chip .count { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 
+/* Unterkategorien: Die Oberkategorie steht vorn, darunter liegende folgen in derselben
+   Zeile; jede tiefere Ebene beginnt eine eigene, eingerückte Zeile mit Linie davor. */
+.chip-group { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.chip-group .chip-group { padding-left: 12px; border-left: 2px solid var(--border); }
+.chip-sub { min-height: 30px; padding: 3px 10px 3px 8px; font-size: 12.5px; }
+
 /* ── Suche ── */
 
 .search { position: relative; }
@@ -494,9 +500,28 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 }
 .form + .flyover-actions .btn-danger:first-child { margin-right: auto; }
 
-.cat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
-.cat-row input { flex: 1 1 140px; width: auto; }
-.cat-row > .muted { flex: none; font-size: 12.5px; min-width: 56px; text-align: right; }
+/* Eine Zeile je Kategorie, eingerückt nach Tiefe; schmal in zwei Zeilen. */
+.cat-row {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 160px) auto auto;
+    grid-template-areas: "sw name up n del" "pal pal pal pal pal";
+    align-items: center;
+    gap: 0 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+}
+.cat-row > .swatch { grid-area: sw; }
+.cat-row > input { grid-area: name; width: 100%; min-width: 0; }
+.cat-row > select { grid-area: up; width: 100%; min-width: 0; }
+.cat-row > .muted { grid-area: n; font-size: 12.5px; min-width: 52px; text-align: right; }
+.cat-row > .btn { grid-area: del; }
+.cat-row > .palette { grid-area: pal; }
+@media (max-width: 560px) {
+    .cat-row { grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "sw name del" ". up n" "pal pal pal"; gap: 6px 8px; }
+}
+.cat-under { align-items: center; margin-top: 8px; }
+.cat-under > .muted { flex: none; font-size: 12.5px; }
+.cat-under select { flex: 1 1 auto; min-width: 0; width: auto; }
 
 .swatch { flex: none; width: 32px; height: 32px; border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--border); cursor: pointer; }
 .palette { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
