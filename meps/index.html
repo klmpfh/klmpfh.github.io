@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Speichert Adressen und Koordinaten in Kategorien auf einer Karte, findet Dopplungen im Umkreis und übernimmt gespeicherte Orte aus Google Maps.">
+    <title>Meps</title>
+    <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../assets/css/reset.css">
+    <link rel="stylesheet" href="../assets/css/theme.css">
+    <link rel="stylesheet" href="../wohnung/vendor/leaflet.css">
+    <link rel="stylesheet" href="style.css?v=1.0">
+    <!-- ?v= immer zusammen mit den Versionsnummern unten ändern: Sonst läuft die neue Seite mit alten Dateien aus dem Browser-Cache. -->
+    <!-- Klassische Skripte (keine ES-Module), damit die Seite auch per file:// läuft; Reihenfolge ist wichtig, main.js zuletzt. -->
+    <script src="../wohnung/vendor/leaflet.js" defer></script>
+    <script src="../assets/js/sync-core.js?v=1.0" defer></script>
+    <script src="../assets/js/transfer.js?v=1.0" defer></script>
+    <script src="js/state.js?v=1.0" defer></script>
+    <script src="js/sync.js?v=1.0" defer></script>
+    <script src="js/geo.js?v=1.0" defer></script>
+    <script src="js/dupes.js?v=1.0" defer></script>
+    <script src="js/importer.js?v=1.0" defer></script>
+    <script src="js/dialog.js?v=1.0" defer></script>
+    <script src="js/map.js?v=1.0" defer></script>
+    <script src="js/editor.js?v=1.0" defer></script>
+    <script src="js/transfer.js?v=1.0" defer></script>
+    <script src="js/main.js?v=1.0" defer></script>
+</head>
+<body>
+<script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <header>
+        <h1>Meps</h1>
+        <p>Deine Orte auf einer Karte.</p>
+    </header>
+
+    <div class="layout">
+        <section class="map-side" aria-label="Karte">
+            <div class="search">
+                <form id="searchForm" class="inline" role="search">
+                    <input type="text" id="query" enterkeyhint="search" autocomplete="off" aria-label="Ort suchen" placeholder="Adresse, Koordinaten oder Karten-Link">
+                    <button type="submit" class="btn btn-primary">Suchen</button>
+                </form>
+                <p id="searchStatus" class="hint" role="status"></p>
+                <ul id="hits" class="hits hits-over"></ul>
+            </div>
+            <div class="actions map-actions">
+                <button type="button" class="btn btn-ghost" id="btnLocate" aria-pressed="false">Mein Standort</button>
+                <button type="button" class="btn btn-ghost" id="btnFit">Alle zeigen</button>
+                <button type="button" class="btn btn-ghost" id="btnNew">+ Ort</button>
+            </div>
+            <div class="map-frame">
+                <div id="map" role="region" aria-label="Karte mit deinen Orten"></div>
+                <div id="pickBar" class="pick-bar" hidden>
+                    <span>Tippe auf die Stelle in der Karte.</span>
+                    <button type="button" class="btn btn-ghost" id="pickCancel">Abbrechen</button>
+                </div>
+            </div>
+            <p id="mapStatus" class="hint" role="status"></p>
+        </section>
+
+        <div class="side">
+            <section class="panel">
+                <div class="panel-head">
+                    <h2 class="panel-title">Kategorien</h2>
+                    <button type="button" class="btn btn-link" id="btnAllCats" hidden>Filter aufheben</button>
+                    <button type="button" class="btn btn-link" id="btnCats">Bearbeiten</button>
+                </div>
+                <div id="chips" class="chips" role="group" aria-label="Nach Kategorie filtern"></div>
+                <p id="chipsHint" class="hint"></p>
+            </section>
+
+            <section class="panel" id="checkPanel" hidden>
+                <h2 class="panel-title" id="checkTitle">Position prüfen</h2>
+                <p id="checkText"></p>
+                <ul id="checkList" class="places"></ul>
+                <p id="checkStatus" class="hint" role="status"></p>
+                <button type="button" class="btn btn-ghost" id="btnImprove"></button>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel-title" id="listTitle">Orte</h2>
+                <div class="inline list-tools">
+                    <input type="search" id="filterText" placeholder="Filtern" aria-label="Orte filtern">
+                    <select id="sort" aria-label="Sortierung">
+                        <option value="name">Nach Name</option>
+                        <option value="new">Neueste zuerst</option>
+                        <option value="near">Nächste zuerst</option>
+                    </select>
+                </div>
+                <ul id="list" class="places places-scroll"></ul>
+                <p id="listEmpty" class="hint"></p>
+                <button type="button" class="btn btn-ghost btn-wide" id="btnMore" hidden>Weitere zeigen</button>
+            </section>
+
+            <details class="panel" data-panel="dupes" id="dupePanel">
+                <summary class="panel-title">Dopplungen finden</summary>
+                <div class="radius">
+                    <label for="radius">Umkreis in Metern</label>
+                    <input type="range" id="radiusSlider" min="0" max="16" step="1" aria-label="Umkreis">
+                    <input type="number" id="radius" min="1" max="5000" step="1" inputmode="numeric">
+                </div>
+                <p id="dupeStatus" class="hint" role="status"></p>
+                <div id="dupes"></div>
+                <button type="button" class="btn btn-link" id="btnApartReset" hidden></button>
+            </details>
+
+            <section class="panel">
+                <h2 class="panel-title">Daten</h2>
+                <div class="actions">
+                    <button type="button" class="btn btn-ghost" id="btnExport" title="Alle Orte und Kategorien als JSON-Datei speichern">Export</button>
+                    <button type="button" class="btn btn-ghost" id="btnImport" title="Sicherung oder Orte aus Google Maps einlesen">Import</button>
+                    <input type="file" id="importFile" accept=".json,.geojson,.csv,.kml,.kmz,.zip" multiple hidden>
+                    <button type="button" class="btn btn-ghost" id="btnTransfer" title="Alle Orte direkt auf ein anderes Gerät übertragen oder abgleichen">Einmal-Link</button>
+                </div>
+                <details class="help" data-panel="takeout">
+                    <summary>Orte aus Google Maps holen</summary>
+                    <ol>
+                        <li>Öffne <a href="https://takeout.google.com/" target="_blank" rel="noopener">Google Takeout</a> und hebe die Auswahl auf.</li>
+                        <li>Wähle „Gespeichert“ (deine Listen) und „Maps (Meine Orte)“ (mit Stern markierte Orte), auf Wunsch auch „My Maps“.</li>
+                        <li>Exportiere als ZIP und lade die Datei herunter.</li>
+                        <li>Lies sie hier mit „Import“ ein, ohne sie zu entpacken.</li>
+                    </ol>
+                    <p>Zu den Listen gibt Google keine Koordinaten heraus. Die Seite leitet die Lage aus dem Link ab, manchmal ein paar Kilometer daneben, und kann sie danach über den Namen verbessern.</p>
+                </details>
+                <p class="hint">Deine Orte liegen nur in diesem Browser. Das Kartenbild kommt von OpenStreetMap, der Server sieht den Ausschnitt. Suchtexte und die Position neuer Orte gehen an den Suchdienst Photon (komoot).</p>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

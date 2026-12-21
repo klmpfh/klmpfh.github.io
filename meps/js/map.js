@@ -1,0 +1,302 @@
+/* Meps – Karte (Leaflet aus wohnung/vendor/, Kartenbild von OpenStreetMap).
+ *
+ * Die Orte werden auf eine Leinwand gezeichnet statt als einzelne Elemente, damit auch
+ * Tausende flüssig bleiben. Für Tastatur und Screenreader gibt es dieselben Orte als
+ * Liste neben der Karte.
+ */
+'use strict';
+
+const MAP = (() => {
+    const TILES = 'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
+    const CREDIT = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> · Suche: <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a>';
+    const RADIUS = 9;
+
+    let map = null, dots = null, extras = null, box = null;
+    let shown = [];            // gerade gezeichnete Orte
+    let openId = null;         // Ort, dessen Popup offen ist
+    let popup = null, popupOpenBefore = false;
+    let picking = null;        // wartet auf einen Tipp in die Karte: resolve
+    let me = null;             // eigene Position: { at, accuracy, dot, ring }
+    let watchId = null;        // laufende Ortung
+    let Dot = null;
+
+    /** Kreis mit einem Tortenstück je Kategorie; ungefähre Position: gestrichelter Rand. */
+    function defineDot() {
+        Dot = L.CircleMarker.extend({
+            _updatePath() {
+                const r = this._renderer;
+                if (!r._drawing || this._empty()) return;
+                const ctx = r._ctx, c = this._point, R = this._radius, colors = this.options.colors, step = 2 * Math.PI / colors.length;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, R + 2, 0, 2 * Math.PI);
+                ctx.fillStyle = '#fff';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                ctx.shadowBlur = 4;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                colors.forEach((color, i) => {
+                    ctx.beginPath();
+                    if (colors.length > 1) ctx.moveTo(c.x, c.y);
+                    ctx.arc(c.x, c.y, R, i * step - Math.PI / 2, (i + 1) * step - Math.PI / 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                });
+                if (this.options.rough) {
+                    ctx.beginPath();
+                    ctx.arc(c.x, c.y, R + 1, 0, 2 * Math.PI);
+                    ctx.setLineDash([3, 3]);
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#18181b';
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+        });
+    }
+
+    function init(canvas) {
+        box = canvas;
+        if (typeof L === 'undefined') {
+            box.appendChild(el('p', 'map-failed', 'Die Karte lässt sich nicht laden.'));
+            return;
+        }
+        defineDot();
+        map = L.map(box, { zoomControl: false, renderer: L.canvas({ padding: 0.4, tolerance: 5 }) });
+        map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+        L.control.zoom({ zoomInTitle: 'Näher heran', zoomOutTitle: 'Weiter weg' }).addTo(map);
+        L.control.scale({ imperial: false }).addTo(map);
+        const status = document.getElementById('mapStatus');
+        const tiles = L.tileLayer(TILES, { maxZoom: 19, maxNativeZoom: 18, attribution: CREDIT }).addTo(map);
+        tiles.on('tileerror', () => { status.textContent = 'Das Kartenbild lässt sich gerade nicht laden.'; });
+        tiles.on('tileload', () => { status.textContent = ''; });
+        extras = L.layerGroup().addTo(map);
+        dots = L.layerGroup().addTo(map);
+        if (ui.view) map.setView([ui.view[0], ui.view[1]], ui.view[2]);
+        else if (!fit(store.points)) map.setView([51.2, 10.4], 6);
+
+        map.on('moveend', () => {
+            const c = map.getCenter().wrap();
+            ui.view = [c.lat, c.lng, map.getZoom()];
+            saveUi();
+        });
+        // Der erste Klick neben ein offenes Popup schließt es nur.
+        map.on('preclick', () => { popupOpenBefore = !!popup && popup.isOpen(); });
+        map.on('click', e => {
+            const p = e.latlng.wrap(), at = makeAt(p.lat, p.lng);
+            if (picking) { endPick(at); return; }
+            if (!popupOpenBefore) candidate({ at, title: '', address: '' });
+        });
+        map.on('popupclose', e => { if (e.popup === popup) { popup = null; openId = null; } });
+        new ResizeObserver(() => map.invalidateSize()).observe(box);
+    }
+
+    function fit(points) {
+        const list = points.filter(p => p.at);
+        if (!map || !list.length) return false;
+        map.fitBounds(L.latLngBounds(list.map(p => [p.at[0], p.at[1]])), { padding: [40, 40], maxZoom: 16 });
+        return true;
+    }
+
+    /* ── Orte ── */
+
+    function draw(points) {
+        if (!map) return;
+        shown = points.filter(p => p.at);
+        dots.clearLayers();
+        shown.forEach(p => {
+            const m = new Dot([p.at[0], p.at[1]], { radius: RADIUS, colors: colorsOf(p), rough: p.at[2], bubblingMouseEvents: false });
+            m.bindTooltip(() => el('span', null, titleOf(p)), { direction: 'top', offset: [0, -8] });
+            m.on('click', () => {
+                if (picking) endPick([p.at[0], p.at[1], 0]); else openNear(p);
+            });
+            dots.addLayer(m);
+        });
+        if (openId) {
+            const p = findPoint(openId);
+            if (p && p.at) open(p); else map.closePopup();
+        }
+    }
+
+    /** Liegen mehrere Orte (fast) übereinander, erst auswählen lassen. */
+    function openNear(p) {
+        const c = map.latLngToContainerPoint([p.at[0], p.at[1]]);
+        const list = shown.filter(x => map.latLngToContainerPoint([x.at[0], x.at[1]]).distanceTo(c) < RADIUS);
+        if (list.length < 2) { open(p); return; }
+        const body = el('div', 'map-popup'), ul = el('ul', 'map-choice');
+        body.appendChild(el('p', 'map-title', list.length + ' Orte an dieser Stelle'));
+        list.slice(0, 30).forEach(x => {
+            const li = el('li'), b = el('button');
+            b.type = 'button';
+            b.append(dot(colorsOf(x), x.at[2]), el('span', null, titleOf(x)));
+            b.addEventListener('click', () => open(x));
+            li.appendChild(b);
+            ul.appendChild(li);
+        });
+        body.appendChild(ul);
+        if (list.length > 30) body.appendChild(el('p', 'muted', 'und ' + (list.length - 30) + ' weitere, zoom näher heran'));
+        openId = null;
+        show(p.at, body);
+    }
+
+    function show(at, body, offset) {
+        popup = null;    // der Vorgänger schließt gleich und soll openId nicht löschen
+        const next = L.popup({ maxWidth: Math.min(300, box.clientWidth - 70), minWidth: 180, maxHeight: Math.max(160, box.clientHeight - 90), offset: [0, offset || -4] })
+            .setLatLng([at[0], at[1]]).setContent(body);
+        next.openOn(map);
+        popup = next;
+    }
+
+    function open(p) {
+        if (!map || !p.at) return;
+        if (openId === p.id && popup && popup.isOpen()) popup.setLatLng([p.at[0], p.at[1]]).setContent(pointBody(p));
+        else show(p.at, pointBody(p));
+        openId = p.id;
+    }
+
+    function pointBody(p) {
+        const body = el('div', 'map-popup'), cats = catsOf(p);
+        body.appendChild(el('p', 'map-title', titleOf(p)));
+        if (p.address && p.title) body.appendChild(el('p', null, p.address));
+        body.appendChild(el('p', 'muted', GEO.format(p.at) + (me ? ' · ' + GEO.distance(GEO.meters(me.at, p.at)) + ' entfernt' : '')));
+        if (cats.length) {
+            const row = el('p', 'tags');
+            cats.forEach(c => { const t = el('span', 'tag'); t.append(dot([COLORS[c.color]]), c.name); row.appendChild(t); });
+            body.appendChild(row);
+        }
+        if (p.desc) {
+            const d = el('p', 'map-desc');
+            linkify(d, p.desc);
+            body.appendChild(d);
+        }
+        if (p.at[2]) body.appendChild(el('p', 'warn', 'Position nur ungefähr'));
+        const row = el('div', 'actions'), links = el('p', 'map-links'), pair = p.at[0] + ',' + p.at[1];
+        row.appendChild(button('Bearbeiten', 'primary', () => editPoint(p)));
+        links.append('Öffnen in ', link('Google Maps', p.cid ? 'https://maps.google.com/?cid=' + p.cid : 'https://www.google.com/maps/search/?api=1&query=' + pair), ' oder ',
+            link('OpenStreetMap', 'https://www.openstreetmap.org/?mlat=' + p.at[0] + '&mlon=' + p.at[1] + '#map=18/' + p.at[0] + '/' + p.at[1]));
+        body.append(row, links);
+        return body;
+    }
+
+    function link(text, href) {
+        const a = el('a', null, text);
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return a;
+    }
+
+    /** Text mit anklickbaren Web-Adressen. */
+    function linkify(target, text) {
+        text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/).forEach((part, i) => target.append(i % 2 ? link(part, part) : part));
+    }
+
+    function focus(p) {
+        if (!map || !p.at) return;
+        map.setView([p.at[0], p.at[1]], Math.max(map.getZoom(), 16), { animate: false });
+        open(p);
+    }
+
+    /* ── Fundstelle: noch nicht gespeichert ── */
+
+    function candidate(c, zoom) {
+        if (!map) { editPoint(null, c); return; }
+        openId = null;
+        extras.clearLayers();
+        if (zoom) map.setView([c.at[0], c.at[1]], Math.max(map.getZoom(), 16), { animate: false });
+        const body = el('div', 'map-popup'), row = el('div', 'actions');
+        body.appendChild(el('p', 'map-title', c.title || c.address || 'Neuer Ort'));
+        if (c.title && c.address) body.appendChild(el('p', null, c.address));
+        body.appendChild(el('p', 'muted', GEO.format(c.at) + (c.at[2] ? ' (nur ungefähr)' : '')));
+        row.appendChild(button('Ort hier anlegen', 'primary', () => { map.closePopup(); editPoint(null, c); }));
+        body.appendChild(row);
+        show(c.at, body, 6);
+    }
+
+    /* ── Position auf der Karte wählen ── */
+
+    /** Wartet auf einen Tipp in die Karte; null = abgebrochen. */
+    function pick(at) {
+        if (!map) return Promise.resolve(null);
+        endPick(null);
+        map.closePopup();
+        if (at) map.setView([at[0], at[1]], Math.max(map.getZoom(), 16), { animate: false });
+        document.getElementById('pickBar').hidden = false;
+        box.classList.add('is-picking');
+        box.scrollIntoView({ block: 'nearest' });
+        document.getElementById('pickCancel').focus({ preventScroll: true });
+        return new Promise(resolve => { picking = resolve; });
+    }
+
+    function endPick(at) {
+        if (!picking) return;
+        const done = picking;
+        picking = null;
+        document.getElementById('pickBar').hidden = true;
+        box.classList.remove('is-picking');
+        done(at);
+    }
+
+    /* ── Dopplungen zeigen ── */
+
+    function showGroup(points, radius) {
+        if (!map) return;
+        map.closePopup();
+        extras.clearLayers();
+        points.forEach(p => L.circle([p.at[0], p.at[1]], { radius, color: '#dc2626', weight: 2, fillOpacity: 0.08, interactive: false }).addTo(extras));
+        const lat = radius / 111000, lon = lat / Math.max(0.05, Math.cos(points[0].at[0] * Math.PI / 180));
+        const b = L.latLngBounds(points.map(p => [p.at[0], p.at[1]]));
+        map.fitBounds([[b.getSouth() - lat, b.getWest() - lon], [b.getNorth() + lat, b.getEast() + lon]], { padding: [20, 20] });
+    }
+
+    function clearExtras() { if (extras) extras.clearLayers(); }
+
+    /* ── Eigene Position ── */
+
+    /** Schaltet die Ortung ein oder aus. onChange(Meldung|null) bei jeder Änderung. */
+    function locate(onChange) {
+        if (watchId !== null) { stopLocate(); onChange(null); return; }
+        if (!navigator.geolocation) { onChange('Dieser Browser kann den Standort nicht bestimmen.'); return; }
+        watchId = navigator.geolocation.watchPosition(pos => {
+            const at = makeAt(pos.coords.latitude, pos.coords.longitude);
+            if (!at || watchId === null) return;
+            // Kleines Zittern der Ortung soll die Liste nicht ständig neu sortieren.
+            const old = me, moved = !old || GEO.meters(old.at, at) > 15;
+            me = { at: moved ? at : old.at, dot: old && old.dot, ring: old && old.ring };
+            if (map) {
+                if (!me.dot) {
+                    me.ring = L.circle([at[0], at[1]], { radius: 1, color: '#1f63b8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+                    me.dot = L.circleMarker([at[0], at[1]], { radius: 8, color: '#fff', weight: 3, fillColor: '#1f63b8', fillOpacity: 1, bubblingMouseEvents: false })
+                        .on('click', () => { if (picking) endPick(me.at); else candidate({ at: me.at, title: '', address: '' }); })
+                        .bindTooltip('Du bist hier', { direction: 'top', offset: [0, -8] }).addTo(map);
+                    map.setView([at[0], at[1]], Math.max(map.getZoom(), 15));
+                }
+                me.ring.setLatLng([at[0], at[1]]).setRadius(pos.coords.accuracy);
+                me.dot.setLatLng([at[0], at[1]]);
+            }
+            if (moved) onChange(null);
+        }, err => {
+            const denied = err.code === 1;
+            if (me && !denied) return;   // kurz kein Empfang: letzte Position stehen lassen
+            stopLocate();
+            onChange(denied ? 'Der Standort ist für diese Seite nicht freigegeben. Das lässt sich in den Einstellungen des Browsers ändern.'
+                : 'Der Standort lässt sich gerade nicht bestimmen.');
+        }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+        onChange(null);
+    }
+
+    function stopLocate() {
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        if (me && me.dot) { me.dot.remove(); me.ring.remove(); }
+        me = null;
+    }
+
+    return {
+        init, draw, fit, focus, candidate, pick, endPick, showGroup, clearExtras, locate,
+        here: () => me && me.at,
+        locating: () => watchId !== null,
+        /** Mitte des Ausschnitts, wenn er klein genug ist, um eine Suche einzugrenzen. */
+        center: () => map && map.getZoom() >= 8 ? [map.getCenter().lat, map.getCenter().lng] : null
+    };
+})();

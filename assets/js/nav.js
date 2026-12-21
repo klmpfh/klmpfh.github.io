@@ -81,6 +81,7 @@
         { key: 'knallbum',      href: 'knallbum/',      label: 'Knall Bumm',         letter: 'k' },
         { key: 'kwidt',         href: 'kwidt/',         label: 'Kwidt',              letter: 'k' },
         { key: 'laserfeelings', href: 'laserfeelings/', label: 'Laser & Feelings',   letter: 'l' },
+        { key: 'meps',          href: 'meps/',          label: 'Meps',               letter: 'm' },
         { key: 'projektzeit',   href: 'projektzeit/',   label: 'Projektzeit',        letter: 'p' },
         { key: 'sport',         href: 'sport/',         label: 'Sport',              letter: 's' },
         { key: 'webstat',       href: 'webstat/',       label: 'Web Statt',          letter: 'W' },

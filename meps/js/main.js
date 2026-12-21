@@ -1,0 +1,383 @@
+/* Meps – Seite zusammensetzen: Suche, Filter, Liste, Prüfen, Dopplungen, Daten. */
+'use strict';
+
+const $ = id => document.getElementById(id);
+const PAGE = 100;                 // so viele Orte zeigt die Liste auf einmal
+const RADII = [1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000];
+let listLimit = PAGE;
+let improving = null;             // laufende Namenssuche: { done, total, found, stop }
+
+/* ── Speichern und Zurücknehmen ── */
+
+function warnFull() {
+    alertFlyover({ title: 'Nicht gespeichert', message: 'Der Speicher dieses Browsers ist voll oder gesperrt. Sichere deine Orte mit „Export“, sonst sind die letzten Änderungen beim Schließen der Seite weg.' });
+}
+
+/** Nach jeder Änderung: speichern und neu zeichnen. */
+function commit() {
+    if (!saveStore()) warnFull();
+    renderAll();
+}
+
+/** Ändert etwas, das sich über die Meldung zurücknehmen lässt. */
+function undoable(message, change) {
+    const before = SYNC.plain(store);
+    change();
+    commit();
+    toast(typeof message === 'function' ? message() : message, () => {
+        store = sanitizeStore(before);
+        commit();
+    });
+}
+
+/* ── Filter ── */
+
+function isVisible(p) {
+    if (ui.filter.length && !ui.filter.some(id => id === NO_CAT ? !Object.keys(p.cats).length : p.cats[id])) return false;
+    const words = norm($('filterText').value).split(' ').filter(Boolean);
+    if (!words.length) return true;
+    const text = norm([p.title, p.address, p.desc].join(' '));
+    return words.every(w => text.includes(w));
+}
+
+function resetFilter() {
+    ui.filter = [];
+    $('filterText').value = '';
+    saveUi();
+    renderPlaces();
+}
+
+function renderChips() {
+    const box = $('chips'), counts = {};
+    let without = 0;
+    store.points.forEach(p => {
+        const ids = Object.keys(p.cats);
+        if (!ids.length) without++;
+        ids.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+    });
+    const known = ui.filter.filter(id => id === NO_CAT ? without && store.cats.length : findCat(id));
+    if (known.length !== ui.filter.length) { ui.filter = known; saveUi(); }
+    const focused = document.activeElement && document.activeElement.dataset.cat;
+    box.textContent = '';
+    sortedCats().map(c => ({ id: c.id, name: c.name, color: COLORS[c.color], n: counts[c.id] || 0 }))
+        .concat(without && store.cats.length ? { id: NO_CAT, name: 'Ohne Kategorie', color: NO_CAT_COLOR, n: without } : [])
+        .forEach(c => {
+            const b = el('button', 'chip');
+            b.type = 'button';
+            b.dataset.cat = c.id;
+            b.setAttribute('aria-pressed', String(ui.filter.includes(c.id)));
+            b.append(dot([c.color]), c.name, el('span', 'count', c.n.toLocaleString('de-DE')));
+            b.addEventListener('click', () => {
+                ui.filter = ui.filter.includes(c.id) ? ui.filter.filter(x => x !== c.id) : ui.filter.concat(c.id);
+                listLimit = PAGE;
+                saveUi();
+                renderPlaces();
+            });
+            box.appendChild(b);
+            if (focused === c.id) b.focus();
+        });
+    $('chipsHint').textContent = !store.cats.length ? 'Noch keine Kategorien. Du legst sie hier oder beim Speichern eines Orts an.'
+        : ui.filter.length ? 'Karte und Liste zeigen nur die gewählten.' : 'Tippe welche an, um nur diese zu zeigen.';
+    $('btnAllCats').hidden = !ui.filter.length;
+}
+
+/* ── Liste und Karte ── */
+
+/** Kategorien, Liste und Karte neu zeichnen. */
+function renderPlaces() {
+    renderChips();
+    const list = store.points.filter(isVisible), here = MAP.here();
+    MAP.draw(list);
+    const sort = ui.sort === 'near' && !here ? 'name' : ui.sort;
+    const names = new Map(list.map(p => [p, titleOf(p)]));
+    const far = new Map(here ? list.map(p => [p, p.at ? GEO.meters(here, p.at) : Infinity]) : []);
+    const compare = new Intl.Collator('de', { numeric: true }).compare;
+    const byName = (a, b) => compare(names.get(a), names.get(b));
+    // Unendlich minus unendlich ist keine Zahl, deshalb erst vergleichen.
+    const byFar = (a, b) => far.get(a) === far.get(b) ? byName(a, b) : far.get(a) - far.get(b);
+    list.sort(sort === 'new' ? (a, b) => b.made - a.made || byName(a, b) : sort === 'near' ? byFar : byName);
+    $('sort').querySelector('[value="near"]').disabled = !here;
+    $('sort').value = sort;
+    $('listTitle').textContent = 'Orte (' + (list.length === store.points.length ? '' : list.length.toLocaleString('de-DE') + ' von ') + store.points.length.toLocaleString('de-DE') + ')';
+
+    const box = $('list');
+    box.textContent = '';
+    list.slice(0, listLimit).forEach(p => box.appendChild(listItem(p, far.get(p))));
+    $('btnMore').hidden = list.length <= listLimit;
+    $('listEmpty').hidden = list.length > 0;
+    $('listEmpty').textContent = store.points.length ? 'Kein Ort passt zum Filter.'
+        : 'Noch keine Orte. Suche nach einer Adresse, tippe in die Karte oder importiere deine Orte aus Google Maps.';
+    $('btnFit').disabled = !list.some(p => p.at);
+}
+
+function listItem(p, m) {
+    const li = el('li'), b = el('button', 'place'), text = el('span', 'place-text');
+    const cats = catsOf(p).map(c => c.name).join(', ');
+    b.type = 'button';
+    text.appendChild(el('b', null, titleOf(p)));
+    if (p.title && (p.address || p.at)) text.appendChild(el('span', 'muted', p.address || GEO.format(p.at)));
+    if (cats) text.appendChild(el('span', 'muted', cats));
+    if (!p.at) text.appendChild(el('span', 'warn', 'ohne Position'));
+    else if (p.at[2]) text.appendChild(el('span', 'warn', 'Position nur ungefähr'));
+    b.append(dot(colorsOf(p), p.at && p.at[2]), text);
+    if (Number.isFinite(m)) b.appendChild(el('span', 'far', GEO.distance(m)));
+    b.title = p.at ? 'Auf der Karte zeigen' : 'Bearbeiten';
+    b.addEventListener('click', () => { if (p.at) showOnMap(() => MAP.focus(p)); else editPoint(p); });
+    const edit = button('✎', 'icon', () => editPoint(p), 'Bearbeiten');
+    edit.setAttribute('aria-label', titleOf(p) + ' bearbeiten');
+    li.append(b, edit);
+    return li;
+}
+
+/** Auf dem Handy liegt die Karte über der Liste und ist dann oft außer Sicht. */
+function showOnMap(action) {
+    $('map').scrollIntoView({ block: 'nearest' });
+    action();
+}
+
+/* ── Prüfen: Orte ohne oder mit ungefährer Position ── */
+
+function toCheck() { return store.points.filter(p => !p.at || p.at[2]); }
+function canSearch(p) { return !ui.tried[p.id] && !!(p.title || p.address); }
+
+function renderCheck() {
+    const list = toCheck(), rough = list.filter(p => p.at).length, open = list.length - rough;
+    $('checkPanel').hidden = !list.length && !improving;
+    if ($('checkPanel').hidden) return;
+    const todo = list.filter(canSearch).length;
+    $('checkTitle').textContent = 'Position prüfen (' + list.length.toLocaleString('de-DE') + ')';
+    $('checkText').textContent = list.length ? [rough ? plural(rough, 'Ort hat', 'Orte haben') + ' nur eine ungefähre Position' : '',
+        open ? plural(open, 'Ort hat', 'Orte haben') + ' keine' + (rough ? '' : ' Position') : ''].filter(Boolean).join(', ') + '.' : '';
+    $('checkStatus').textContent = improving
+        ? 'Suche läuft: ' + improving.done + ' von ' + improving.total + ', ' + improving.found + ' gefunden. Lass die Seite so lange offen.'
+        : todo ? 'Die Namenssuche schickt Titel, Adresse und ungefähre Lage an Photon, etwa einen Ort pro Sekunde' + (todo > 60 ? ' (rund ' + Math.ceil(todo * 1.2 / 60) + ' Minuten)' : '') + '. Übernommen wird nur, was eindeutig passt.'
+        : 'Die Namenssuche hat hierzu nichts Eindeutiges gefunden. Öffne die Orte einzeln, um die Position zu bestätigen oder zu setzen.';
+    $('btnImprove').hidden = !improving && !todo;
+    $('btnImprove').textContent = improving ? 'Anhalten' : plural(todo, 'Ort', 'Orte') + ' über den Namen suchen';
+    const box = $('checkList');
+    box.textContent = '';
+    list.slice(0, 5).forEach(p => box.appendChild(listItem(p)));
+    if (list.length > 5) box.appendChild(el('li', 'muted more', 'und ' + (list.length - 5).toLocaleString('de-DE') + ' weitere'));
+}
+
+async function improveAll() {
+    if (improving) { improving.stop = true; return; }
+    const ids = toCheck().filter(canSearch).map(p => p.id);
+    const run = improving = { done: 0, total: ids.length, found: 0, stop: false };
+    let failed = false;
+    renderCheck();
+    const state = p => JSON.stringify([p.title, p.address, p.at]);
+    for (const id of ids) {
+        if (run.stop) break;
+        const p = findPoint(id);
+        if (p && (!p.at || p.at[2])) {
+            const asked = state(p);
+            let hit;
+            try { hit = await GEO.improve(p); } catch (e) { failed = true; break; }
+            const now = findPoint(id);
+            // Inzwischen von Hand geändert oder gelöscht? Dann gilt das.
+            if (now && state(now) === asked) {
+                if (!hit || hit.at[2]) ui.tried[id] = 1;
+                if (hit) {
+                    now.at = hit.at;
+                    if (!now.address) now.address = hit.address;
+                    run.found++;
+                    if (!saveStore()) { warnFull(); break; }
+                    renderPlaces();
+                }
+            }
+        }
+        run.done++;
+        renderCheck();
+    }
+    improving = null;
+    Object.keys(ui.tried).forEach(id => { if (!findPoint(id)) delete ui.tried[id]; });
+    saveUi();
+    renderAll();
+    const found = plural(run.found, 'Position', 'Positionen') + ' gefunden.';
+    toast(failed ? 'Die Suche ist gerade nicht erreichbar. Bisher ' + found : found);
+}
+
+/* ── Dopplungen ── */
+
+function renderDupes() {
+    const n = Object.keys(store.apart).length;
+    $('btnApartReset').hidden = !n;
+    $('btnApartReset').textContent = plural(n, 'Paar', 'Paare') + ' als „Keine Dopplung“ gemerkt, wieder prüfen';
+    if (!$('dupePanel').open) return;
+    const groups = DUPES.find(ui.radius), box = $('dupes');
+    $('dupeStatus').textContent = groups.length ? plural(groups.length, 'Gruppe', 'Gruppen') + ' von Orten im Abstand von höchstens ' + GEO.distance(ui.radius) + '.'
+        : 'Keine Orte liegen näher als ' + GEO.distance(ui.radius) + ' beieinander.';
+    box.textContent = '';
+    groups.slice(0, 30).forEach(g => box.appendChild(dupeGroup(g)));
+    if (groups.length > 30) box.appendChild(el('p', 'muted', 'Weitere ' + (groups.length - 30).toLocaleString('de-DE') + ' Gruppen erscheinen, sobald diese erledigt sind.'));
+}
+
+function dupeGroup(g) {
+    const card = el('div', 'dupe'), ul = el('ul'), radios = uid('r'), chosen = new Set(g.points.map(p => p.id)), many = g.points.length > 2;
+    let keep = g.points[0].id;
+    card.appendChild(el('p', 'muted', 'Bis zu ' + GEO.distance(g.span) + ' auseinander. Welcher Titel und welche Position sollen bleiben?'));
+    const mergeBtn = button('Zusammenlegen', 'primary', () => {
+        undoable(plural(chosen.size, 'Ort', 'Orte') + ' zusammengelegt.', () => DUPES.merge(keep, Array.from(chosen)));
+        MAP.clearExtras();
+    }, 'Kategorien und Beschreibungen kommen zusammen');
+    const rows = g.points.map(p => {
+        const li = el('li'), radio = el('input'), label = el('label'), check = el('input');
+        radio.type = 'radio';
+        radio.name = radios;
+        radio.id = uid('f');
+        radio.checked = p.id === keep;
+        label.htmlFor = radio.id;
+        label.append(el('b', null, titleOf(p)), el('span', 'muted', [p.title && p.address, catsOf(p).map(c => c.name).join(', '), p.at[2] ? 'Position nur ungefähr' : ''].filter(Boolean).join(' · ')));
+        check.type = 'checkbox';
+        check.checked = true;
+        check.title = 'Einbeziehen';
+        check.setAttribute('aria-label', titleOf(p) + ' einbeziehen');
+        check.hidden = !many;
+        radio.addEventListener('change', () => { keep = p.id; check.checked = true; refresh(); });
+        check.addEventListener('change', refresh);
+        li.append(radio, label, check);
+        ul.appendChild(li);
+        return { p, check };
+    });
+    function refresh() {
+        chosen.clear();
+        rows.forEach(r => {
+            r.check.disabled = r.p.id === keep;
+            if (r.check.checked) chosen.add(r.p.id);
+        });
+        mergeBtn.disabled = chosen.size < 2;
+    }
+    refresh();
+    const row = el('div', 'actions');
+    row.append(mergeBtn, button('Keine Dopplung', 'ghost', () => {
+        undoable('Gemerkt, diese Orte gelten nicht mehr als Dopplung.', () => DUPES.setApart(Array.from(chosen.size > 1 ? chosen : g.points.map(p => p.id))));
+        MAP.clearExtras();
+    }), button('Zeigen', 'ghost', () => showOnMap(() => MAP.showGroup(g.points, ui.radius))));
+    card.append(ul, row);
+    return card;
+}
+
+function setRadius(m) {
+    ui.radius = Math.max(1, Math.min(5000, Math.round(m) || 1));
+    $('radius').value = ui.radius;
+    $('radiusSlider').value = RADII.reduce((best, r, i) => Math.abs(r - ui.radius) < Math.abs(RADII[best] - ui.radius) ? i : best, 0);
+    $('radiusSlider').setAttribute('aria-valuetext', GEO.distance(ui.radius));
+    saveUi();
+}
+
+/* ── Alles zeichnen ── */
+
+function renderAll(fit) {
+    renderPlaces();
+    renderCheck();
+    renderDupes();
+    $('btnExport').disabled = SYNC.pristine(store);
+    if (fit === true) MAP.fit(store.points);
+}
+
+/* ── Suche ── */
+
+async function search() {
+    const text = $('query').value.trim(), hits = $('hits'), status = $('searchStatus');
+    hits.textContent = status.textContent = '';
+    if (!text) return;
+    const link = GEO.parseLink(text), at = GEO.parseCoords(text) || (link && link.at);
+    if (at) {
+        MAP.candidate({ at, title: link ? link.title : '', address: '', cid: link ? link.cid : '' }, true);
+        return;
+    }
+    if (link) {
+        status.textContent = link.short ? 'Kurzlinks von Google verraten die Position nicht. Öffne den Link im Browser und kopiere die lange Adresse von dort.' : 'In diesem Link steckt keine Position.';
+        return;
+    }
+    status.textContent = 'Suche …';
+    try {
+        const list = await GEO.search(text, MAP.center());
+        if ($('query').value.trim() !== text) return;
+        status.textContent = list.length ? '' : 'Nichts gefunden.';
+        const take = h => {
+            hits.textContent = '';
+            MAP.candidate({ at: h.at, title: h.title, address: h.address }, true);
+        };
+        if (list.length === 1) take(list[0]);
+        else list.forEach(h => hits.appendChild(hitItem(h, () => take(h))));
+    } catch (e) { status.textContent = 'Die Suche ist gerade nicht erreichbar.'; }
+}
+
+/* ── Start ── */
+
+function download(name, text) {
+    const a = el('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+(function init() {
+    loadStore();
+    loadUi();
+
+    $('searchForm').addEventListener('submit', e => { e.preventDefault(); search(); });
+    $('query').addEventListener('input', () => { $('hits').textContent = $('searchStatus').textContent = ''; });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        $('hits').textContent = '';
+        MAP.endPick(null);
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('.search')) $('hits').textContent = ''; });
+    $('pickCancel').addEventListener('click', () => MAP.endPick(null));
+
+    $('btnLocate').addEventListener('click', () => MAP.locate(message => {
+        const on = MAP.locating();
+        $('btnLocate').setAttribute('aria-pressed', String(on));
+        $('btnLocate').textContent = on && !MAP.here() ? 'Suche Standort …' : 'Mein Standort';
+        if (message) toast(message);
+        renderPlaces();
+    }));
+    $('btnFit').addEventListener('click', () => { MAP.clearExtras(); MAP.fit(store.points.filter(isVisible)); });
+    $('btnNew').addEventListener('click', () => editPoint(null, {}));
+
+    $('btnAllCats').addEventListener('click', () => { ui.filter = []; saveUi(); renderPlaces(); });
+    $('btnCats').addEventListener('click', e => editCats(e.currentTarget));
+    $('filterText').addEventListener('input', () => { listLimit = PAGE; renderPlaces(); });
+    $('sort').addEventListener('change', () => { ui.sort = $('sort').value; saveUi(); renderPlaces(); });
+    $('btnMore').addEventListener('click', () => { listLimit += PAGE; renderPlaces(); });
+    $('btnImprove').addEventListener('click', improveAll);
+
+    $('radiusSlider').max = RADII.length - 1;
+    $('radiusSlider').addEventListener('input', () => { setRadius(RADII[$('radiusSlider').value]); renderDupes(); });
+    $('radius').addEventListener('change', () => { setRadius(Number($('radius').value)); renderDupes(); });
+    $('btnApartReset').addEventListener('click', () => undoable('Alle Paare werden wieder geprüft.', () => { store.apart = {}; }));
+
+    document.querySelectorAll('details[data-panel]').forEach(d => {
+        if (typeof ui.open[d.dataset.panel] === 'boolean') d.open = ui.open[d.dataset.panel];
+        d.addEventListener('toggle', () => {
+            ui.open[d.dataset.panel] = d.open;
+            saveUi();
+            if (d.id !== 'dupePanel') return;
+            renderDupes();
+            if (!d.open) MAP.clearExtras();
+        });
+    });
+
+    $('btnExport').addEventListener('click', () => {
+        const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        download('meps-' + day + '.json', JSON.stringify(IMPORTER.backup(), null, 2));
+    });
+    $('btnImport').addEventListener('click', () => $('importFile').click());
+    $('importFile').addEventListener('change', () => {
+        const files = Array.from($('importFile').files);
+        $('importFile').value = '';
+        if (files.length) importFiles(files, $('btnImport'));
+    });
+
+    // Änderungen aus einem anderen Tab übernehmen, statt sie beim nächsten Speichern zu überschreiben.
+    window.addEventListener('storage', e => { if (e.key === STORE_KEY) { loadStore(); renderAll(); } });
+
+    setRadius(ui.radius);
+    MAP.init($('map'));
+    renderAll();
+    initTransfer();
+})();

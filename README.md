@@ -93,6 +93,15 @@ relativ, über die eigene `src`-Angabe.
   Status (offen/fällig/überfällig/zurück), Filter und Suche. Daten liegen nur im localStorage des Browsers,
   Backup als JSON-Datei herunterladen und wieder einlesen. Einträge mit Startdatum in der Zukunft zeigen
   „in X Tagen · für Y Tage“. Installierbar und offline nutzbar (manifest.webmanifest, sw.js, Icons in `icons/`).
+- `/meps/` – Meps: Orte (Adresse und/oder Koordinaten, Titel, Beschreibung) in Kategorien auf einer OpenStreetMap-Karte. Ein Ort kann in
+  mehreren Kategorien sein, sein Punkt hat dann mehrere Farben. Anlegen über Suche (Adresse, Koordinaten, Google-Maps- oder OSM-Link), Tipp in
+  die Karte oder eigenen Standort. „Dopplungen finden“ gruppiert Orte in einem einstellbaren Umkreis (1 m bis 5 km): zusammenlegen
+  (Kategorien und Beschreibungen kommen zusammen) oder als „Keine Dopplung“ merken. Daten im localStorage, Export/Import als JSON,
+  Übertragung und Abgleich per Einmal-Link wie in Zeitfresser (`js/sync.js`, `js/transfer.js`); derselbe Ort und gleichnamige Kategorien
+  beider Geräte werden eins. Import aus Google Takeout als ZIP oder einzeln (`js/importer.js`): Gespeicherte Orte.json (GeoJSON),
+  Listen als CSV, My Maps als KML/KMZ, je Liste eine Kategorie. In den CSV-Listen fehlen die Koordinaten; die Lage folgt ungefähr aus der
+  S2-Zelle im Google-Link (`js/geo.js`) und lässt sich danach über den Namen bei Photon verbessern (eine Anfrage pro Sekunde, nur auf
+  Knopfdruck). `js/map.js` zeichnet mit Leaflet (aus `wohnung/vendor/`) auf Canvas. Kein Offline-Betrieb.
 - `/webstat/` – Web Statt: Prüft mit einem Klick, warum eine Website oder ein Server nicht erreichbar ist, und grenzt die Ursache ein.
   Aus dem Browser: eigene Verbindung (IPv4/IPv6 über ipify), Domain-Registrierung (RDAP über rdap.org), DNS über zwei
   DNS-over-HTTPS-Resolver (Google, Cloudflare; DNSSEC, TTL, Abweichungen), Netzbetreiber der IP (ipinfo.io), Verbindungsversuch

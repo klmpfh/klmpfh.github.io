@@ -1,0 +1,182 @@
+/* Meps – Datenmodell und Speicherung (localStorage).
+ *
+ * Aufbau unter STORE_KEY:
+ *   { version: 1, cats: [{ id, name, color }],
+ *     points: [{ id, title, desc, address, at, cid, cats, made }],
+ *     apart: { '<id>-<id>': 1 }, stamps }
+ *  - at: [Breite, Länge, 1 = nur ungefähr] oder null (noch keine Position). Ein Wert,
+ *    damit der Abgleich nie die Breite der einen mit der Länge der anderen Seite mischt.
+ *  - cats: { Kategorie-Kennung: 1 }, beliebig viele. Als Objekt, damit beim Abgleich
+ *    jede Zuordnung für sich zählt.
+ *  - cid: Kennung des Orts bei Google (aus Takeout), sonst ''.
+ *  - apart: Paare, die ausdrücklich keine Dopplung sind.
+ * stamps (wann welches Feld zuletzt geändert wurde) braucht nur der Abgleich, siehe sync.js.
+ * Kennungen enthalten kein "-", weil sync-core.js zusammengesetzte Kennungen daran trennt.
+ * Ansicht und Filter liegen getrennt unter UI_KEY und bleiben auf dem Gerät.
+ */
+'use strict';
+
+const STORE_KEY = 'klmpfh-meps';
+const UI_KEY = 'klmpfh-meps-ui';
+
+const COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948', '#0e9fbf', '#9a6324', '#7cad1a'];
+const NO_CAT = 'ohne';             // Auswahl „Ohne Kategorie“ im Filter
+const NO_CAT_COLOR = '#64748b';
+
+let store = { version: 1, cats: [], points: [], apart: {} };
+let stamps = {};        // Zeitstempel je Feld (sync.js) …
+let stampBase = null;   // … und der Stand, auf den sie sich beziehen
+let ui = {};
+
+function uid(prefix) {
+    const a = crypto.getRandomValues(new Uint32Array(3));
+    return prefix + Array.from(a, n => n.toString(36)).join('');
+}
+
+function norm(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+
+/* ── Prüfen (gilt für alles, was von außen oder aus dem Speicher kommt) ── */
+
+function str(x, max) { return (typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '').slice(0, max); }
+
+function okId(x) { return typeof x === 'string' && /^\w{1,60}$/.test(x) && x !== '__proto__'; }
+
+/** Position in fester Form oder null. */
+function makeAt(lat, lon, rough) {
+    lat = Number(lat);
+    lon = Number(lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    const r = v => Math.round(v * 1e6) / 1e6;
+    return [r(lat), r(lon), rough ? 1 : 0];
+}
+
+function sanitizeCat(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = str(raw.name, 80).trim();
+    const color = Number.isInteger(raw.color) && raw.color >= 0 && raw.color < COLORS.length ? raw.color : 0;
+    return name ? { id: okId(raw.id) ? raw.id : uid('c'), name, color } : null;
+}
+
+function sanitizePoint(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const cats = {};
+    if (raw.cats && typeof raw.cats === 'object') Object.keys(raw.cats).forEach(id => { if (okId(id) && raw.cats[id]) cats[id] = 1; });
+    return {
+        id: okId(raw.id) ? raw.id : uid('p'),
+        title: str(raw.title, 300).trim(),
+        desc: str(raw.desc, 10000).trim(),
+        address: str(raw.address, 500).trim(),
+        at: Array.isArray(raw.at) && raw.at[0] !== null && raw.at[1] !== null ? makeAt(raw.at[0], raw.at[1], raw.at[2]) : null,
+        cid: /^\d{1,20}$/.test(raw.cid) ? String(raw.cid) : '',
+        cats,
+        made: Number.isFinite(raw.made) && raw.made > 0 ? raw.made : Date.now()
+    };
+}
+
+function unique(list) {
+    const seen = new Set();
+    return list.filter(x => x && !seen.has(x.id) && seen.add(x.id));
+}
+
+/** Beliebige Daten → gültiger Stand; Verweise auf Gelöschtes fallen weg. */
+function sanitizeStore(raw) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    const cats = unique((Array.isArray(raw.cats) ? raw.cats : []).map(sanitizeCat));
+    const points = unique((Array.isArray(raw.points) ? raw.points : []).map(sanitizePoint));
+    const catIds = new Set(cats.map(c => c.id)), ids = new Set(points.map(p => p.id));
+    points.forEach(p => Object.keys(p.cats).forEach(id => { if (!catIds.has(id)) delete p.cats[id]; }));
+    const apart = {};
+    if (raw.apart && typeof raw.apart === 'object') Object.keys(raw.apart).forEach(k => {
+        const ab = k.split('-');
+        if (raw.apart[k] && ab.length === 2 && ab[0] !== ab[1] && ids.has(ab[0]) && ids.has(ab[1])) apart[k] = 1;
+    });
+    return { version: 1, cats, points, apart };
+}
+
+/* ── Laden und Speichern ── */
+
+function readJson(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+}
+
+function loadStore() {
+    const data = readJson(STORE_KEY);
+    store = sanitizeStore(data);
+    stamps = SYNC.cleanStamps(data && data.stamps);
+    stampBase = SYNC.plain(store);
+}
+
+function loadUi() {
+    const u = readJson(UI_KEY) || {};
+    ui = {
+        view: Array.isArray(u.view) && u.view.length === 3 && u.view.every(Number.isFinite) ? u.view : null,
+        filter: Array.isArray(u.filter) ? u.filter.filter(x => typeof x === 'string') : [],
+        sort: ['name', 'new', 'near'].includes(u.sort) ? u.sort : 'name',
+        radius: Number.isFinite(u.radius) ? Math.max(1, Math.min(5000, u.radius)) : 50,
+        open: u.open && typeof u.open === 'object' ? u.open : {},
+        tried: u.tried && typeof u.tried === 'object' ? u.tried : {}   // Namenssuche ohne Ergebnis: { Ort-Kennung: 1 }
+    };
+}
+
+function saveUi() {
+    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* gilt dann bis zum Neuladen */ }
+}
+
+/** Speichert den Stand; false, wenn der Browser ihn nicht annimmt (voll oder gesperrt). */
+function saveStore() {
+    const now = SYNC.plain(store);
+    SYNC.stamp(stampBase, now, stamps, Date.now());
+    stampBase = now;
+    try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign({}, store, { stamps })));
+        return true;
+    } catch (e) { return false; }
+}
+
+/** Ersetzt den ganzen Stand samt Stempeln, z. B. nach einem Abgleich. */
+function replaceStore(next, nextStamps) {
+    store = next;
+    stamps = nextStamps;
+    stampBase = SYNC.plain(store);
+    return saveStore();
+}
+
+/* ── Hilfen ── */
+
+function findPoint(id) { return store.points.find(p => p.id === id) || null; }
+function findCat(id) { return store.cats.find(c => c.id === id) || null; }
+
+function sortedCats() { return store.cats.slice().sort((a, b) => a.name.localeCompare(b.name, 'de')); }
+function catsOf(p) { return sortedCats().filter(c => p.cats[c.id]); }
+function colorsOf(p) {
+    const list = catsOf(p).map(c => COLORS[c.color]);
+    return list.length ? list : [NO_CAT_COLOR];
+}
+
+/** Kategorie mit diesem Namen, sonst neu – mit der am seltensten benutzten Farbe. */
+function ensureCat(name, color) {
+    name = name.trim().slice(0, 80);
+    const old = store.cats.find(c => norm(c.name) === norm(name));
+    if (old) return old;
+    if (!(color >= 0 && color < COLORS.length)) {
+        const used = COLORS.map((x, i) => store.cats.filter(c => c.color === i).length);
+        color = used.indexOf(Math.min(...used));
+    }
+    const cat = { id: uid('c'), name, color };
+    store.cats.push(cat);
+    return cat;
+}
+
+function deletePoint(id) {
+    store.points = store.points.filter(p => p.id !== id);
+    Object.keys(store.apart).forEach(k => { if (k.split('-').includes(id)) delete store.apart[k]; });
+}
+
+function deleteCat(id) {
+    store.cats = store.cats.filter(c => c.id !== id);
+    store.points.forEach(p => { delete p.cats[id]; });
+}
+
+function titleOf(p) { return p.title || p.address || (p.at ? GEO.format(p.at) : 'Ohne Titel'); }
+
+function plural(n, one, many) { return n.toLocaleString('de-DE') + ' ' + (n === 1 ? one : many); }
