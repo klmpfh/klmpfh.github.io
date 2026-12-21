@@ -6,6 +6,7 @@ const PAGE = 100;                 // so viele Orte zeigt die Liste auf einmal
 const RADII = [1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000];
 let listLimit = PAGE;
 const NO_POSITION = 'Darin steckt keine Position. Es gehen Google-Maps-Links, Plus Codes mit Ort und Koordinaten.';
+let exported = null;              // Stand beim letzten Export, erst dann lässt sich alles löschen
 let improving = null;             // laufende Namenssuche: { done, total, found, stop }
 
 /* ── Speichern und Zurücknehmen ── */
@@ -274,7 +275,10 @@ function renderAll(fit) {
     renderPlaces();
     renderCheck();
     renderDupes();
-    $('btnExport').disabled = SYNC.pristine(store);
+    const empty = SYNC.pristine(store), safe = !empty && exported === JSON.stringify(SYNC.plain(store));
+    $('btnExport').disabled = $('btnClear').hidden = empty;
+    $('btnClear').disabled = !safe;
+    $('clearHint').textContent = empty ? '' : safe ? 'Dieser Stand ist exportiert, „Alles löschen“ ist frei.' : '„Alles löschen“ geht erst, wenn du den jetzigen Stand exportiert hast.';
     if (fit === true) MAP.fit(store.points);
 }
 
@@ -361,6 +365,19 @@ function download(name, text) {
     $('btnExport').addEventListener('click', () => {
         const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
         download('meps-' + day + '.json', JSON.stringify(IMPORTER.backup(), null, 2));
+        exported = JSON.stringify(SYNC.plain(store));
+        renderAll();
+    });
+    $('btnClear').addEventListener('click', async e => {
+        const n = store.points.length, c = store.cats.length;
+        if (!await confirmFlyover({
+            title: 'Alles löschen?', anchor: e.currentTarget, danger: true, confirmLabel: 'Alles löschen',
+            message: plural(n, 'Ort', 'Orte') + ' und ' + plural(c, 'Kategorie', 'Kategorien') + ' verschwinden aus diesem Browser. Deine Sicherung bleibt die exportierte Datei. ' +
+                'Gleichst du danach per Einmal-Link mit einem anderen Gerät ab, wird dort ebenfalls gelöscht, was hier gelöscht ist.'
+        })) return;
+        undoable('Alles gelöscht.', () => { store = sanitizeStore(null); });
+        exported = null;
+        renderAll();
     });
     $('btnImport').addEventListener('click', () => $('importFile').click());
     $('importFile').addEventListener('change', () => {

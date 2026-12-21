@@ -99,7 +99,7 @@ relativ, über die eigene `src`-Angabe.
   Das Formular hat eine kleine Karte zum Setzen des Punkts und ein Feld für alles aus Google Maps; „Speichern und weiter“ geht
   Orte mit ungefährer Position nacheinander durch. „Dopplungen finden“ gruppiert Orte in einem einstellbaren Umkreis (1 m bis 5 km): zusammenlegen
   (Kategorien und Beschreibungen kommen zusammen) oder als „Keine Dopplung“ merken. Daten im localStorage, Export/Import als JSON,
-  Übertragung und Abgleich per Einmal-Link wie in Zeitfresser (`js/sync.js`, `js/transfer.js`); derselbe Ort und gleichnamige Kategorien
+  „Alles löschen“ erst nach einem Export des aktuellen Stands. Übertragung und Abgleich per Einmal-Link wie in Zeitfresser (`js/sync.js`, `js/transfer.js`); derselbe Ort und gleichnamige Kategorien
   beider Geräte werden eins. Import aus Google Takeout als ZIP oder einzeln (`js/importer.js`): Gespeicherte Orte.json (GeoJSON),
   Listen als CSV, My Maps als KML/KMZ, je Liste eine Kategorie. In den CSV-Listen fehlen die Koordinaten; die Lage folgt ungefähr aus der
   S2-Zelle im Google-Link (`js/geo.js`) und lässt sich danach über den Namen bei Photon verbessern (eine Anfrage pro Sekunde, nur auf
