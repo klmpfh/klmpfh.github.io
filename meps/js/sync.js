@@ -14,6 +14,9 @@ const SYNC = (() => {
 
     function pristine(d) { return !d.points.length && !d.cats.length; }
 
+    /** Noch nie benutzt: leer und ohne Stempel. Leer mit Stempeln heißt „alles gelöscht“. */
+    function unused(x) { return pristine(x.data) && !Object.keys(x.stamps).length; }
+
     /** Woran derselbe Ort ohne gemeinsame Kennung zu erkennen ist (vom Sicheren zum Unsicheren). */
     function pointKeys(p) {
         const keys = [];
@@ -50,8 +53,8 @@ const SYNC = (() => {
     function merge(A, B) {
         const a = CORE.copy(A.data);
         let b = CORE.copy(B.data);
-        if (pristine(a) || pristine(b)) {
-            const one = pristine(a) && !pristine(b) ? B : A;
+        if (unused(A) || unused(B)) {
+            const one = unused(A) && !unused(B) ? B : A;
             return { data: CORE.copy(one.data), stamps: Object.assign({}, one.stamps) };
         }
         const map = alias(a, b);
@@ -68,6 +71,16 @@ const SYNC = (() => {
         return { data: plain(sanitizeStore(out.data)), stamps: out.stamps };
     }
 
+    /** Ersetzt den Stand mine durch remote, als wäre es eben hier so geändert worden: Was
+     *  wegfällt, bekommt einen Löschstempel, Abweichendes einen neuen Stempel. Sonst käme
+     *  es beim nächsten Abgleich mit einem dritten Gerät, das es noch hat, zurück. */
+    function replace(mine, remote) {
+        const stamps = Object.assign({}, mine.stamps);
+        Object.keys(remote.stamps).forEach(p => { stamps[p] = Math.max(stamps[p] || 0, remote.stamps[p]); });
+        CORE.stamp(mine.data, remote.data, stamps, Date.now());
+        return { data: CORE.copy(remote.data), stamps };
+    }
+
     /** Was sich ändert, zum Anzeigen: [{ label, added, changed, removed }] mit Namen, oder null. */
     function diff(before, after) {
         // Derselbe Ort unter neuer Kennung ist weder neu noch entfernt.
@@ -79,5 +92,5 @@ const SYNC = (() => {
         return list.length ? list : null;
     }
 
-    return { plain, stamp: CORE.stamp, cleanStamps: CORE.cleanStamps, copy: CORE.copy, pristine, pointKeys, merge, diff };
+    return { plain, stamp: CORE.stamp, cleanStamps: CORE.cleanStamps, copy: CORE.copy, pristine, unused, pointKeys, merge, replace, diff };
 })();

@@ -7,7 +7,6 @@
 'use strict';
 
 const initTransfer = (() => {
-    const BACKUP_KEY = STORE_KEY + '-vorher';
     const TRANSFER = createTransfer('klmpfh-meps', 'Meps');
 
     const OUT_TEXT = {
@@ -217,7 +216,7 @@ const initTransfer = (() => {
             const share = el('div', 'transfer-share');
             text(share, 'Link verschicken oder QR-Code scannen. Lass diese Seite offen, bis hier steht, dass es geklappt hat. ' +
                 'Wer den Link zuerst öffnet, bekommt alle Orte und Kategorien' +
-                (t.mode === 'sync' ? ' und kann deine ändern (der jetzige Stand bleibt wiederherstellbar).' : '.'), 'is-muted');
+                (t.mode === 'sync' ? ' und kann deine ändern (der jetzige Stand bleibt wiederherstellbar).' : ' und wählt dort, ob sie mit den vorhandenen zusammengeführt werden oder sie ersetzen.'), 'is-muted');
             const field = el('div', 'field');
             const input = el('input');
             input.type = 'text';
@@ -336,12 +335,44 @@ const initTransfer = (() => {
         }
     }
 
-    function drawReceived(box, r, leave) {
-        const mine = current(), fresh = SYNC.pristine(mine.data), sync = r.mode === 'sync';
-        const merged = SYNC.merge(r.remote, mine);
-        const changes = SYNC.diff(mine.data, merged.data);
+    const HOW = [
+        ['merge', 'Zusammenführen', 'Je Angabe zählt die neuere Änderung. Was nur hier ist, bleibt. Was hier gelöscht wurde, bleibt gelöscht, außer es wurde dort danach noch geändert.'],
+        ['replace', 'Alles hier ersetzen', 'Danach ist hier genau der Stand vom anderen Gerät. Was nur hier ist oder hier neuer ist, fällt weg, auch bei späteren Abgleichen mit weiteren Geräten. Was hier gelöscht wurde, dort aber noch da ist, kommt zurück.']
+    ];
 
-        function take(next) {
+    /** Auswahl Zusammenführen/Ersetzen, gilt nur beim Senden in eine Richtung. */
+    function howChoice(box, r) {
+        const group = el('div', 'transfer-how');
+        group.setAttribute('role', 'radiogroup');
+        group.setAttribute('aria-label', 'Wie übernehmen?');
+        const name = uid('how');
+        HOW.forEach(o => {
+            const label = el('label'), input = el('input'), words = el('span');
+            input.type = 'radio';
+            input.name = name;
+            input.value = o[0];
+            input.checked = r.how === o[0];
+            input.addEventListener('change', () => {
+                r.how = o[0];
+                renderIn();
+                const again = inn && inn.box.querySelector('.transfer-how input[value="' + o[0] + '"]');
+                if (again) again.focus();
+            });
+            words.append(el('b', null, o[1]), el('span', 'transfer-how-note', o[2]));
+            label.append(input, words);
+            group.appendChild(label);
+        });
+        box.appendChild(group);
+    }
+
+    function drawReceived(box, r, leave) {
+        const mine = current(), fresh = SYNC.unused(mine), sync = r.mode === 'sync';
+        // Beim Senden in eine Richtung hat der Empfänger die Wahl, beim Abgleich nicht.
+        const replace = !fresh && !sync && r.how === 'replace';
+        const next = replace ? SYNC.replace(mine, r.remote) : SYNC.merge(r.remote, mine);
+        const changes = SYNC.diff(mine.data, next.data);
+
+        function take() {
             const done = applyTransfer(next);
             r.changes = fresh ? null : done;
             if (sync) r.reply(next);
@@ -350,21 +381,19 @@ const initTransfer = (() => {
 
         text(box, 'Vom anderen Gerät: ' + plural(r.remote.data.points.length, 'Ort', 'Orte') + ' in ' + plural(r.remote.data.cats.length, 'Kategorie', 'Kategorien') + '.');
         if (!fresh) {
+            if (!sync) {
+                if (!r.how) r.how = 'merge';
+                howChoice(box, r);
+            }
             if (changes) {
                 text(box, 'Das ändert sich hier:', 'is-muted');
                 changeList(box, changes);
-                text(box, 'Je Angabe zählt die neuere Änderung. Den jetzigen Stand kannst du danach unter „Einmal-Link“ wiederherstellen.', 'is-muted');
+                text(box, (sync ? 'Je Angabe zählt die neuere Änderung. ' : '') + 'Den jetzigen Stand kannst du danach unter „Einmal-Link“ wiederherstellen.', 'is-muted');
             } else text(box, 'Hier ändert sich nichts.' + (sync && r.online ? ' Das andere Gerät bekommt, was dort noch fehlt.' : ''), 'is-muted');
         }
         if (sync && !r.online) text(box, 'Die Verbindung ist inzwischen weg. Du kannst die Daten hier noch übernehmen, aber es geht nichts zurück.', 'is-warn');
         actions(box, [
-            button(fresh ? 'Übernehmen' : sync && r.online ? 'Abgleichen' : 'Zusammenführen', 'primary', () => take(merged)),
-            !fresh && !sync && button('Alles hier ersetzen', 'ghost', b => {
-                confirmFlyover({
-                    title: 'Alles ersetzen?', message: 'Alle Orte und Kategorien auf diesem Gerät werden durch die empfangenen ersetzt.',
-                    confirmLabel: 'Ersetzen', danger: true, anchor: b
-                }).then(ok => { if (ok) take(r.remote); });
-            }),
+            button(fresh ? 'Übernehmen' : sync && r.online ? 'Abgleichen' : replace ? 'Ersetzen' : 'Zusammenführen', 'primary', take),
             button('Verwerfen', 'ghost', leave)
         ]);
     }

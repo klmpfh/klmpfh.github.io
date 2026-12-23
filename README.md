@@ -102,7 +102,9 @@ relativ, über die eigene `src`-Angabe.
   Orte mit ungefährer Position nacheinander durch. „Dopplungen finden“ gruppiert Orte in einem einstellbaren Umkreis (1 m bis 5 km): zusammenlegen
   (Kategorien und Beschreibungen kommen zusammen) oder als „Keine Dopplung“ merken. Daten im localStorage, Export/Import als JSON,
   „Alles löschen“ erst nach einem Export des aktuellen Stands. Übertragung und Abgleich per Einmal-Link wie in Zeitfresser (`js/sync.js`, `js/transfer.js`); derselbe Ort und gleichnamige Kategorien
-  beider Geräte werden eins. Import aus Google Takeout als ZIP oder einzeln (`js/importer.js`): Gespeicherte Orte.json (GeoJSON),
+  beider Geräte werden eins. Beim Senden in eine Richtung wählt der Empfänger zwischen Zusammenführen und Ersetzen; Ersetzen
+  stempelt, was wegfällt, als gelöscht, damit es auch kein drittes Gerät zurückbringt. Von Gelöschtem bleiben nur Kennung und Zeitpunkt, kein Inhalt; aus der Sicherung
+  vor der letzten Übertragung fällt es ebenfalls heraus. Import aus Google Takeout als ZIP oder einzeln (`js/importer.js`): Gespeicherte Orte.json (GeoJSON),
   Listen als CSV, My Maps als KML/KMZ, je Liste eine Kategorie. In den CSV-Listen fehlen die Koordinaten; die Lage folgt ungefähr aus der
   S2-Zelle im Google-Link (`js/geo.js`) und lässt sich danach über den Namen bei Photon verbessern (eine Anfrage pro Sekunde, nur auf
   Knopfdruck). `js/map.js` zeichnet mit Leaflet (aus `wohnung/vendor/`) auf Canvas. Kein Offline-Betrieb.

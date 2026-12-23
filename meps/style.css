@@ -88,6 +88,12 @@ header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
     .map-frame { height: clamp(300px, 58vh, 560px); }
 }
 
+/* Am Handy etwas flacher, damit neben und unter der Karte genug Seite zum Scrollen bleibt.
+   svh: Höhe bei eingeblendeter Adressleiste, sonst springt die Karte beim Scrollen. */
+@media (max-width: 559.98px) {
+    .map-frame { height: clamp(240px, 45vh, 420px); height: clamp(240px, 45svh, 420px); }
+}
+
 .panel {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -470,6 +476,12 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
     box-shadow: var(--theme-shadow);
 }
 
+/* Am Handy steht der Flyover in der Mitte und reicht oft bis unten, wo „Fertig“ und
+   „Speichern“ liegen: Die Meldung kommt dann oben hin. Breite wie FLYOVER_ANCHOR_MQ in dialog.js. */
+@media (max-width: 559.98px) {
+    dialog .toast { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+}
+
 /* ── Flyover – siehe dialog.js ── */
 
 .flyover {
@@ -581,3 +593,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .transfer-share { flex: 1 1 260px; min-width: 0; }
 .transfer-share .field { margin-bottom: 10px; }
 .transfer-changes { margin: 0 0 10px; padding-left: 20px; overflow-wrap: anywhere; }
+.transfer-how { display: grid; gap: 6px; margin-bottom: 12px; }
+.transfer-how label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.transfer-how label:has(:checked) { border-color: var(--primary); background: var(--primary-light); }
+.transfer-how input { margin-top: 1px; }
+.transfer-how-note { display: block; font-size: 12.5px; color: var(--muted); }

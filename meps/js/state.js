@@ -12,6 +12,9 @@
  *  - cid: Kennung des Orts bei Google (aus Takeout), sonst ''.
  *  - apart: Paare, die ausdrücklich keine Dopplung sind.
  * stamps (wann welches Feld zuletzt geändert wurde) braucht nur der Abgleich, siehe sync.js.
+ * Von Gelöschtem bleibt darin nur Kennung und Zeitpunkt, kein Inhalt.
+ * Unter BACKUP_KEY liegt der Stand vor der letzten Übertragung (transfer.js); was danach
+ * hier gelöscht wird, fällt auch dort heraus.
  * Kennungen enthalten kein "-", weil sync-core.js zusammengesetzte Kennungen daran trennt.
  * Ansicht und Filter liegen getrennt unter UI_KEY und bleiben auf dem Gerät.
  */
@@ -19,6 +22,7 @@
 
 const STORE_KEY = 'klmpfh-meps';
 const UI_KEY = 'klmpfh-meps-ui';
+const BACKUP_KEY = STORE_KEY + '-vorher';
 
 const COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948', '#0e9fbf', '#9a6324', '#7cad1a'];
 const NO_CAT = 'ohne';             // Auswahl „Ohne Kategorie“ im Filter
@@ -148,10 +152,38 @@ function saveUi() {
     try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* gilt dann bis zum Neuladen */ }
 }
 
+/** Was hier gelöscht wurde, soll auch in der Sicherung vor der letzten Übertragung nicht
+ *  mehr stehen: Dort fällt es heraus und bekommt dieselbe Löschmarke wie im Stand. */
+function forgetInBackup(before, now) {
+    const gone = [];
+    if (!before) return;
+    ['points', 'cats'].forEach(list => {
+        const ids = new Set(now[list].map(x => x.id));
+        before[list].forEach(x => { if (!ids.has(x.id)) gone.push([list, x.id]); });
+    });
+    if (!gone.length) return;
+    const b = readJson(BACKUP_KEY);
+    if (!b || !b.data || !Array.isArray(b.data.points) || !Array.isArray(b.data.cats)) return;
+    const ids = new Set(gone.map(g => g[1]));
+    b.data.points = b.data.points.filter(p => !ids.has(p && p.id));
+    b.data.cats = b.data.cats.filter(c => !ids.has(c && c.id));
+    if (b.data.apart) Object.keys(b.data.apart).forEach(k => { if (k.split('-').some(id => ids.has(id))) delete b.data.apart[k]; });
+    if (b.stamps) gone.forEach(g => {
+        const path = g[0] + '/' + g[1];
+        Object.keys(b.stamps).forEach(p => { if (p === path || p.indexOf(path + '/') === 0) delete b.stamps[p]; });
+        if (stamps[path]) b.stamps[path] = stamps[path];
+    });
+    try {
+        if (SYNC.pristine(b.data)) localStorage.removeItem(BACKUP_KEY);
+        else localStorage.setItem(BACKUP_KEY, JSON.stringify(b));
+    } catch (e) { /* bleibt dann wie es war */ }
+}
+
 /** Speichert den Stand; false, wenn der Browser ihn nicht annimmt (voll oder gesperrt). */
 function saveStore() {
     const now = SYNC.plain(store);
     SYNC.stamp(stampBase, now, stamps, Date.now());
+    forgetInBackup(stampBase, now);
     stampBase = now;
     try {
         localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign({}, store, { stamps })));
