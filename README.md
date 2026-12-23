@@ -95,7 +95,7 @@ relativ, über die eigene `src`-Angabe.
   „in X Tagen · für Y Tage“. Installierbar und offline nutzbar (manifest.webmanifest, sw.js, Icons in `icons/`).
 - `/meps/` – Meps: Orte (Adresse und/oder Koordinaten, Titel, Beschreibung) in Kategorien auf einer OpenStreetMap-Karte. Ein Ort kann in
   mehreren Kategorien sein, sein Punkt hat dann mehrere Farben. Kategorien lassen sich beliebig tief unterordnen (Feld `parent`,
-  Kreise löst `sanitizeStore` auf); der Filter auf eine Kategorie zeigt alles darunter mit. Oberkategorien lassen sich ein- und ausklappen (auch alle auf einmal),
+  Kreise löst `sanitizeStore` auf); der Filter auf eine Kategorie zeigt alles darunter mit, „ohne Unterkategorie“ nur, was direkt in ihr liegt. Oberkategorien lassen sich ein- und ausklappen (auch alle auf einmal),
   der Zustand bleibt auf dem Gerät. Anlegen über Suche (Adresse, Koordinaten, Plus Code, Google-Maps- oder OSM-Link), Tipp in
   die Karte oder eigenen Standort. Kurzlinks (maps.app.goo.gl) löst Globalping auf, weil der Browser die Weiterleitung nicht lesen darf.
   Das Formular hat eine kleine Karte zum Setzen des Punkts und ein Feld für alles aus Google Maps; „Speichern und weiter“ geht

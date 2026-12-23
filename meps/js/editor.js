@@ -40,7 +40,7 @@ async function editPoint(p, draft) {
     const isNew = !p;
     const d = Object.assign({ title: '', address: '', desc: '', at: null, cats: {}, cid: '' }, p ? SYNC.copy(p) : null, draft);
     // Gerade gefilterte Kategorien liegen für einen neuen Ort nahe.
-    if (isNew) d.cats = Object.fromEntries(ui.filter.filter(findCat).map(id => [id, 1]));
+    if (isNew) d.cats = Object.fromEntries(ui.filter.map(id => onlyOf(id) || id).filter(findCat).map(id => [id, 1]));
     // Der nächste Ort zum Prüfen, damit man ohne Umweg über die Liste weiterkommt
     const queue = toCheck(), place = queue.indexOf(p);
     const nextId = place < 0 || queue.length < 2 ? null : queue[(place + 1) % queue.length].id;

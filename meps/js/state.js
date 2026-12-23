@@ -27,6 +27,7 @@ const BACKUP_KEY = STORE_KEY + '-vorher';
 const COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948', '#0e9fbf', '#9a6324', '#7cad1a'];
 const NO_CAT = 'ohne';             // Auswahl „Ohne Kategorie“ im Filter
 const NO_CAT_COLOR = '#64748b';
+const ONLY = 'nur:';              // Auswahl „ohne Unterkategorie“ im Filter: ONLY + Kennung der Oberkategorie
 
 let store = { version: 1, cats: [], points: [], apart: {} };
 let stamps = {};        // Zeitstempel je Feld (sync.js) …
@@ -230,6 +231,8 @@ function catTree(id) {
 }
 /** Darf id unter parent stehen? Nicht unter sich selbst oder etwas, das darunter liegt. */
 function canMoveCat(id, parent) { return !parent || !catTree(id).includes(parent); }
+/** Kennung hinter einer Filter-Auswahl „ohne Unterkategorie“, sonst ''. */
+function onlyOf(id) { return id.startsWith(ONLY) ? id.slice(ONLY.length) : ''; }
 function catsOf(p) { return sortedCats().filter(c => p.cats[c.id]); }
 /** Kategorien eines Orts zum Lesen; eine Oberkategorie fällt weg, wenn etwas darunter auch dabei ist. */
 function shownCats(p) {

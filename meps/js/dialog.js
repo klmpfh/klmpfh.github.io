@@ -37,8 +37,9 @@ function dot(colors, rough) {
 /** Kategorie-Knöpfe als Baum. Eine Kategorie mit Unterkategorien bekommt eine eigene Zeile
  *  mit Pfeil zum Ein- und Ausklappen; alles darunter steht eingerückt hinter einer Linie,
  *  zuerst die ohne eigene Unterkategorien, dann die mit. make(c, depth) baut einen Knopf,
- *  fold = { closed(id), set(id, closed) } kennt und merkt sich, was eingeklappt ist. */
-function catChips(box, make, fold) {
+ *  fold = { closed(id), set(id, closed) } kennt und merkt sich, was eingeklappt ist.
+ *  first(c), wenn angegeben, liefert einen Knopf (oder null) für den Anfang der Unterkategorien von c. */
+function catChips(box, make, fold, first) {
     const hasKids = c => store.cats.some(x => x.parent === c.id);
     (function walk(parent, into, depth) {
         const list = subCats(parent);
@@ -64,6 +65,8 @@ function catChips(box, make, fold) {
             head.append(tw, b);
             node.append(head, kids);
             into.appendChild(node);
+            const lead = first && first(c);
+            if (lead) { lead.classList.add('chip-sub'); kids.appendChild(lead); }
             walk(c.id, kids, depth + 1);
         });
     })('', box, 0);

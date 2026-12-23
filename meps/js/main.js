@@ -34,18 +34,26 @@ function undoable(message, change) {
 
 /* ── Filter ── */
 
-/** Gewählte Kategorie zählt mit allem, was darunter liegt. */
+/** Gewählte Kategorie zählt mit allem, was darunter liegt. Bei „ohne Unterkategorie“
+ *  zählt nur, was in der Kategorie selbst liegt und in keiner darunter. */
 function filterIds() {
-    const ids = new Set();
-    ui.filter.forEach(id => { if (id === NO_CAT) ids.add(NO_CAT); else catTree(id).forEach(x => ids.add(x)); });
-    return ids;
+    const ids = new Set(), only = [];
+    ui.filter.forEach(id => {
+        const top = onlyOf(id);
+        if (top) only.push({ id: top, below: catTree(top).slice(1) });
+        else if (id === NO_CAT) ids.add(NO_CAT);
+        else catTree(id).forEach(x => ids.add(x));
+    });
+    return { ids, only };
 }
 
-function isVisible(p, ids) {
+function isVisible(p, f) {
     if (ui.filter.length) {
-        ids = ids || filterIds();
+        f = f || filterIds();
         const own = Object.keys(p.cats);
-        if (!(own.length ? own.some(id => ids.has(id)) : ids.has(NO_CAT))) return false;
+        const hit = own.length ? own.some(id => f.ids.has(id)) || f.only.some(o => p.cats[o.id] && !o.below.some(id => p.cats[id]))
+            : f.ids.has(NO_CAT);
+        if (!hit) return false;
     }
     const words = norm($('filterText').value).split(' ').filter(Boolean);
     if (!words.length) return true;
@@ -82,17 +90,20 @@ function foldAll(closed) {
 }
 
 function renderChips() {
-    const box = $('chips'), counts = {}, up = {};
+    const box = $('chips'), counts = {}, direct = {}, up = {};
     let without = 0;
     // Eine Kategorie zählt jeden Ort einmal, auch die aus ihren Unterkategorien.
+    // direct: Orte in der Kategorie selbst, ohne eine ihrer Unterkategorien.
     store.cats.forEach(c => { up[c.id] = catPath(c).map(x => x.id); });
     store.points.forEach(p => {
-        const ids = Object.keys(p.cats), all = new Set();
+        const ids = Object.keys(p.cats), all = new Set(), above = new Set();
         if (!ids.length) without++;
-        ids.forEach(id => (up[id] || []).forEach(x => all.add(x)));
+        ids.forEach(id => (up[id] || []).forEach((x, i, path) => { all.add(x); if (i < path.length - 1) above.add(x); }));
         all.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+        ids.forEach(id => { if (up[id] && !above.has(id)) direct[id] = (direct[id] || 0) + 1; });
     });
-    const known = ui.filter.filter(id => id === NO_CAT ? without && store.cats.length : findCat(id));
+    const known = ui.filter.filter(id => id === NO_CAT ? without && store.cats.length
+        : onlyOf(id) ? direct[onlyOf(id)] && subCats(onlyOf(id)).length : findCat(id));
     if (known.length !== ui.filter.length) { ui.filter = known; saveUi(); }
     const active = document.activeElement, focused = active && (active.dataset.cat ? '[data-cat="' + active.dataset.cat + '"]'
         : active.dataset.fold ? '[data-fold="' + active.dataset.fold + '"]' : '');
@@ -123,6 +134,12 @@ function renderChips() {
             saveUi();
             renderFoldBar();
         }
+    }, c => {
+        if (!direct[c.id]) return null;
+        const b = chip({ id: ONLY + c.id, name: 'ohne Unterkategorie', color: COLORS[c.color], n: direct[c.id] });
+        b.classList.add('chip-only');
+        b.title = 'Nur was direkt in „' + catLabel(c) + '“ liegt, in keiner Kategorie darunter';
+        return b;
     });
     if (without && store.cats.length) box.appendChild(chip({ id: NO_CAT, name: 'Ohne Kategorie', color: NO_CAT_COLOR, n: without }));
     if (focused) { const f = box.querySelector(focused); if (f) f.focus(); }
