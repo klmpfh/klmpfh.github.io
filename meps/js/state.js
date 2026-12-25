@@ -7,7 +7,8 @@
  *  - at: [Breite, Länge, 1 = nur ungefähr] oder null (noch keine Position). Ein Wert,
  *    damit der Abgleich nie die Breite der einen mit der Länge der anderen Seite mischt.
  *  - cats: { Kategorie-Kennung: 1 }, beliebig viele. Als Objekt, damit beim Abgleich
- *    jede Zuordnung für sich zählt.
+ *    jede Zuordnung für sich zählt. Nie eine Kategorie zusammen mit einer, die darunter
+ *    liegt: Wer in „Sushi“ liegt, gehört damit schon zu „Essen“ (dropUpperCats).
  *  - parent: Kennung der Oberkategorie oder ''. Beliebig tief, aber ohne Kreis.
  *  - cid: Kennung des Orts bei Google (aus Takeout), sonst ''.
  *  - apart: Paare, die ausdrücklich keine Dopplung sind.
@@ -106,6 +107,24 @@ function breakCycles(cats) {
     });
 }
 
+/** Ein Ort liegt nie zugleich in einer Kategorie und in einer darunter, die untere bleibt.
+ *  Liefert, bei wie vielen Orten dadurch etwas wegfiel. */
+function dropUpperCats(cats, points) {
+    const byId = new Map(cats.map(c => [c.id, c])), above = new Map();
+    cats.forEach(c => {
+        const up = new Set();
+        for (let x = byId.get(c.parent); x && !up.has(x.id); x = byId.get(x.parent)) up.add(x.id);
+        above.set(c.id, up);
+    });
+    let hit = 0;
+    points.forEach(p => {
+        const ids = Object.keys(p.cats), extra = ids.filter(id => ids.some(low => above.has(low) && above.get(low).has(id)));
+        extra.forEach(id => { delete p.cats[id]; });
+        if (extra.length) hit++;
+    });
+    return hit;
+}
+
 /** Beliebige Daten → gültiger Stand; Verweise auf Gelöschtes fallen weg. */
 function sanitizeStore(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
@@ -115,6 +134,7 @@ function sanitizeStore(raw) {
     cats.forEach(c => { if (c.parent === c.id || !catIds.has(c.parent)) c.parent = ''; });
     breakCycles(cats);
     points.forEach(p => Object.keys(p.cats).forEach(id => { if (!catIds.has(id)) delete p.cats[id]; }));
+    dropUpperCats(cats, points);
     const apart = {};
     if (raw.apart && typeof raw.apart === 'object') Object.keys(raw.apart).forEach(k => {
         const ab = k.split('-');
@@ -182,6 +202,7 @@ function forgetInBackup(before, now) {
 
 /** Speichert den Stand; false, wenn der Browser ihn nicht annimmt (voll oder gesperrt). */
 function saveStore() {
+    dropUpperCats(store.cats, store.points);
     const now = SYNC.plain(store);
     SYNC.stamp(stampBase, now, stamps, Date.now());
     forgetInBackup(stampBase, now);
@@ -285,7 +306,12 @@ function deleteCat(id) {
     store.cats = store.cats.filter(c => c.id !== id);
     // Was darunter lag, rückt eine Ebene nach oben.
     store.cats.forEach(c => { if (c.parent === id) c.parent = gone ? gone.parent : ''; });
-    store.points.forEach(p => { delete p.cats[id]; });
+    // Orte ebenso: Wer in „Sushi“ lag, liegt danach in „Essen“ (oder in dem, was es sonst darunter gibt).
+    store.points.forEach(p => {
+        if (!p.cats[id]) return;
+        delete p.cats[id];
+        if (gone && gone.parent) p.cats[gone.parent] = 1;
+    });
 }
 
 function titleOf(p) { return p.title || p.address || (p.at ? GEO.format(p.at) : 'Ohne Titel'); }

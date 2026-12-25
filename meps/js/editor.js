@@ -40,7 +40,10 @@ async function editPoint(p, draft) {
     const isNew = !p;
     const d = Object.assign({ title: '', address: '', desc: '', at: null, cats: {}, cid: '' }, p ? SYNC.copy(p) : null, draft);
     // Gerade gefilterte Kategorien liegen für einen neuen Ort nahe.
-    if (isNew) d.cats = Object.fromEntries(ui.filter.map(id => onlyOf(id) || id).filter(findCat).map(id => [id, 1]));
+    if (isNew) {
+        d.cats = Object.fromEntries(ui.filter.map(id => onlyOf(id) || id).filter(findCat).map(id => [id, 1]));
+        dropUpperCats(store.cats, [d]);
+    }
     // Der nächste Ort zum Prüfen, damit man ohne Umweg über die Liste weiterkommt
     const queue = toCheck(), place = queue.indexOf(p);
     const nextId = place < 0 || queue.length < 2 ? null : queue[(place + 1) % queue.length].id;
@@ -184,16 +187,35 @@ async function editPoint(p, draft) {
     const fold = { closed: id => folded.has(id), set: (id, closed) => { if (closed) folded.add(id); else folded.delete(id); } };
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', 'Kategorien');
+    /** Namen von ganz oben bis zu dieser Kategorie (Namen gibt es nur einmal), auch bei neuen. */
+    function pathNames(id) {
+        const cat = findCat(id), fresh = extra.find(x => x.id === id);
+        if (cat) return catPath(cat).map(x => norm(x.name));
+        return fresh ? fresh.name.split(' › ').flatMap(part => {
+            const known = store.cats.find(x => norm(x.name) === norm(part));
+            return known ? catPath(known).map(x => norm(x.name)) : [norm(part)];
+        }) : [];
+    }
+    /** Wählt eine Kategorie; was darüber oder darunter liegt, ist damit abgewählt. */
+    function pick(id) {
+        const path = pathNames(id), own = path[path.length - 1];
+        Object.keys(d.cats).forEach(x => {
+            const other = pathNames(x);
+            if (other.length && (path.includes(other[other.length - 1]) || other.includes(own))) delete d.cats[x];
+        });
+        d.cats[id] = 1;
+    }
     function drawChips() {
         function chip(c) {
             const b = el('button', 'chip');
             b.type = 'button';
             b.append(dot([c.color]), c.name);
             if (c.title) b.title = c.title;
+            b.dataset.cat = c.id;
             b.setAttribute('aria-pressed', String(!!d.cats[c.id]));
             b.addEventListener('click', () => {
-                if (d.cats[c.id]) delete d.cats[c.id]; else d.cats[c.id] = 1;
-                b.setAttribute('aria-pressed', String(!!d.cats[c.id]));
+                if (d.cats[c.id]) delete d.cats[c.id]; else pick(c.id);
+                chips.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', String(!!d.cats[x.dataset.cat])));
                 markFolded(chips);
             });
             return b;
@@ -213,7 +235,7 @@ async function editPoint(p, draft) {
         let c = parts.length === 1 && store.cats.find(x => norm(x.name) === last);
         c = c || store.cats.find(x => norm(catLabel(x)) === norm(name)) || extra.find(x => norm(x.name) === norm(name));
         if (!c) extra.push(c = { id: uid('n'), name, color: NO_CAT_COLOR });
-        d.cats[c.id] = 1;
+        pick(c.id);
         catName.value = '';
         drawChips();
     }
@@ -345,12 +367,14 @@ function parentSelect(id, value) {
 }
 
 function editCats(anchor) {
-    const body = el('div', 'form'), list = el('div', 'cat-list'), counts = {};
-    store.points.forEach(p => Object.keys(p.cats).forEach(id => { counts[id] = (counts[id] || 0) + 1; }));
+    const body = el('div', 'form'), list = el('div', 'cat-list');
+    let counts = {};
 
     /** Neu aufbauen, wenn sich die Ordnung ändert; focusId bekommt danach den Fokus zurück. */
     function draw(focusId, what) {
         list.textContent = '';
+        counts = {};
+        store.points.forEach(p => Object.keys(p.cats).forEach(id => { counts[id] = (counts[id] || 0) + 1; }));
         sortedCats().forEach(c => list.appendChild(row(c.id)));
         const f = focusId && list.querySelector('[data-cat="' + focusId + '"] ' + (what || 'select'));
         if (f) f.focus();
@@ -405,14 +429,19 @@ function editCats(anchor) {
         parent.addEventListener('change', () => {
             const c = findCat(id);
             if (!c || !canMoveCat(id, parent.value)) { draw(id); return; }
-            c.parent = parent.value;
-            commit();
+            let hit = 0;
+            undoable(() => '„' + c.name + '“ verschoben.' + (hit ? ' ' + plural(hit, 'Ort war', 'Orte waren') + ' auch in einer Kategorie darüber und ' +
+                (hit === 1 ? 'liegt' : 'liegen') + ' jetzt nur noch in der unteren.' : ''), () => {
+                c.parent = parent.value;
+                hit = dropUpperCats(store.cats, store.points);
+            });
             draw(id);
         });
         const kids = catTree(id).length - 1;
         const del = button('Löschen', 'danger', async b => {
             const c = findCat(id);
-            const lines = [n ? plural(n, 'Ort bleibt', 'Orte bleiben') + ' erhalten, nur ohne diese Kategorie.' : '',
+            const up = c && findCat(c.parent);
+            const lines = [n ? plural(n, 'Ort bleibt', 'Orte bleiben') + ' erhalten' + (up ? ' und ' + (n === 1 ? 'rückt' : 'rücken') + ' nach „' + up.name + '“.' : ', nur ohne diese Kategorie.') : '',
                 kids ? 'Was darunter liegt, rückt eine Ebene nach oben.' : ''].filter(Boolean);
             if (c && lines.length && !await confirmFlyover({
                 title: 'Kategorie „' + c.name + '“ löschen?', message: lines.join(' '),
