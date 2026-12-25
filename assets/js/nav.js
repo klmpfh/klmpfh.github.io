@@ -18,6 +18,8 @@
  * Menüinhalt, Styling und Verhalten liegen ausschließlich hier – wer eine
  * Unterseite hinzufügt, entfernt oder umbenennt, ändert nur die Liste
  * `tools` unten, keine einzelne Seite.
+ *
+ * Auf der Startseite steht im Menü zusätzlich „Backup für alles“ (assets/js/backup.js).
  */
 (function () {
     'use strict';
@@ -270,6 +272,25 @@
         themeToggle.textContent = THEME_LABELS[currentThemeMode];
     });
     menu.appendChild(themeToggle);
+
+    // Nur auf der Startseite, die dafür assets/js/backup.js einbindet.
+    if (currentKey === '') {
+        var backupLabel = '💾 Backup für alles';
+        var backupButton = document.createElement('button');
+        backupButton.type = 'button';
+        backupButton.className = 'site-nav-theme-toggle';
+        backupButton.textContent = backupLabel;
+        backupButton.title = 'Die Daten aller Seiten aus diesem Browser als ZIP-Datei herunterladen';
+        backupButton.setAttribute('aria-live', 'polite');
+        var backupTimer = 0;
+        backupButton.addEventListener('click', function (e) {
+            e.stopPropagation();
+            backupButton.textContent = window.KLMPFH_BACKUP ? KLMPFH_BACKUP.run() : 'Backup nicht geladen, Seite neu laden';
+            clearTimeout(backupTimer);
+            backupTimer = setTimeout(function () { backupButton.textContent = backupLabel; }, 6000);
+        });
+        menu.appendChild(backupButton);
+    }
 
     var themeDivider = document.createElement('div');
     themeDivider.className = 'site-nav-divider';

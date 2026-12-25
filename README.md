@@ -10,6 +10,7 @@ index.html              Startseite mit Links zu allen Projekten
 assets/css/reset.css     gemeinsamer CSS-Reset (box-sizing, margin, padding)
 assets/css/theme.css     gemeinsames Design-System (Farb-/Radius-/Schatten-Tokens)
 assets/js/nav.js                gemeinsames, minimales Kopfmenü (siehe unten)
+assets/js/backup.js             „Backup für alles“ im Menü der Startseite (siehe unten)
 assets/js/escape-html.js        gemeinsamer escapeHtml()-Helfer
 assets/js/scenario-generator.js gemeinsame Engine für die W12-Szenario-Generatoren
 ```
@@ -28,6 +29,11 @@ dieser Stelle in die Seite ein (Logo + Menü-Button mit Liste aller Tools) und
 erkennt anhand des Pfads, welche Seite gerade aktiv ist. Neue Unterseiten,
 umbenannte Tools oder ein geändertes Menü-Design werden ausschließlich in `nav.js`
 gepflegt – keine einzelne Seite muss dafür angefasst werden.
+
+**Backup für alles (`assets/js/backup.js`):** Der Menüpunkt auf der Startseite lädt die Daten aller Seiten aus dem
+localStorage als eine ZIP-Datei herunter: je Seite mit Import eine JSON-Datei in genau der Form, die der Import dort liest,
+dazu `alles-roh.json` mit dem kompletten Speicher und eine `LIESMICH.txt`. Neue Seiten stecken von selbst in den Rohdaten;
+eine eigene Datei bekommen sie über die Liste `PAGES`, die mitziehen muss, wenn sich ein Exportformat ändert.
 
 **Zufällige Highlight-Farbe & Verlauf:** `nav.js` würfelt bei jedem Seitenaufruf
 sowohl die Richtung des Hintergrund-Verlaufs als auch den Farbton (Hue) der
@@ -94,7 +100,7 @@ relativ, über die eigene `src`-Angabe.
   Backup als JSON-Datei herunterladen und wieder einlesen. Einträge mit Startdatum in der Zukunft zeigen
   „in X Tagen · für Y Tage“. Installierbar und offline nutzbar (manifest.webmanifest, sw.js, Icons in `icons/`).
 - `/meps/` – Meps: Orte (Adresse und/oder Koordinaten, Titel, Beschreibung) in Kategorien auf einer OpenStreetMap-Karte. Ein Ort kann in
-  mehreren Kategorien sein, sein Punkt hat dann mehrere Farben. Kategorien lassen sich beliebig tief unterordnen (Feld `parent`,
+  mehreren Kategorien sein, sein Punkt hat dann mehrere Farben, aber nie zugleich in einer Kategorie und einer darunter: Es bleibt die untere (`dropUpperCats`, gilt auch für Import und Abgleich). Kategorien lassen sich beliebig tief unterordnen (Feld `parent`,
   Kreise löst `sanitizeStore` auf); der Filter auf eine Kategorie zeigt alles darunter mit, „ohne Unterkategorie“ nur, was direkt in ihr liegt. Oberkategorien lassen sich ein- und ausklappen (auch alle auf einmal),
   der Zustand bleibt auf dem Gerät. Anlegen über Suche (Adresse, Koordinaten, Plus Code, Google-Maps- oder OSM-Link), Tipp in
   die Karte oder eigenen Standort. Kurzlinks (maps.app.goo.gl) löst Globalping auf, weil der Browser die Weiterleitung nicht lesen darf.
