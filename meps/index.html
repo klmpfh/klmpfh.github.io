@@ -3,72 +3,123 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Speichert Adressen und Koordinaten in Kategorien auf einer Karte, findet Dopplungen im Umkreis und übernimmt gespeicherte Orte aus Google Maps.">
+    <meta name="description" content="Adressbuch für Orte: Adressen in Kategorien sammeln, sehen, was in der Nähe ist, und gespeicherte Orte aus Google Maps übernehmen.">
     <title>Meps</title>
     <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+    <!-- Installierbar ohne Service Worker: Offline läuft die Seite nicht, sie soll nur wie eine App zu bedienen sein. -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="theme-color" content="#cc1919">
     <link rel="stylesheet" href="../assets/css/reset.css">
     <link rel="stylesheet" href="../assets/css/theme.css">
     <link rel="stylesheet" href="../wohnung/vendor/leaflet.css">
-    <link rel="stylesheet" href="style.css?v=1.7">
+    <link rel="stylesheet" href="style.css?v=1.8">
     <!-- ?v= immer zusammen mit den Versionsnummern unten ändern: Sonst läuft die neue Seite mit alten Dateien aus dem Browser-Cache. -->
     <!-- Klassische Skripte (keine ES-Module), damit die Seite auch per file:// läuft; Reihenfolge ist wichtig, main.js zuletzt. -->
     <script src="../wohnung/vendor/leaflet.js" defer></script>
-    <script src="../assets/js/sync-core.js?v=1.7" defer></script>
-    <script src="../assets/js/transfer.js?v=1.7" defer></script>
-    <script src="js/state.js?v=1.7" defer></script>
-    <script src="js/sync.js?v=1.7" defer></script>
-    <script src="js/geo.js?v=1.7" defer></script>
-    <script src="js/dupes.js?v=1.7" defer></script>
-    <script src="js/importer.js?v=1.7" defer></script>
-    <script src="js/dialog.js?v=1.7" defer></script>
-    <script src="js/map.js?v=1.7" defer></script>
-    <script src="js/editor.js?v=1.7" defer></script>
-    <script src="js/transfer.js?v=1.7" defer></script>
-    <script src="js/main.js?v=1.7" defer></script>
+    <script src="../assets/js/sync-core.js?v=1.8" defer></script>
+    <script src="../assets/js/transfer.js?v=1.8" defer></script>
+    <script src="js/state.js?v=1.8" defer></script>
+    <script src="js/sync.js?v=1.8" defer></script>
+    <script src="js/geo.js?v=1.8" defer></script>
+    <script src="js/dupes.js?v=1.8" defer></script>
+    <script src="js/importer.js?v=1.8" defer></script>
+    <script src="js/dialog.js?v=1.8" defer></script>
+    <script src="js/map.js?v=1.8" defer></script>
+    <script src="js/editor.js?v=1.8" defer></script>
+    <script src="js/transfer.js?v=1.8" defer></script>
+    <script src="js/main.js?v=1.8" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
 
 <div class="container">
-    <header>
+    <header class="app-header">
         <h1>Meps</h1>
-        <p>Deine Orte auf einer Karte.</p>
+        <p>Dein Adressbuch für Orte.</p>
     </header>
 
-    <div class="layout">
-        <section class="map-side" aria-label="Karte">
+    <nav class="tabs" id="tabs" aria-label="Ansichten">
+        <button type="button" data-page="book" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM3 7h3M3 12h3M3 17h3M9.5 16a3 3 0 0 1 6 0"/><circle cx="12.5" cy="10" r="2"/></svg>Adressbuch</button>
+        <button type="button" data-page="near"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>In der Nähe</button>
+        <button type="button" data-page="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2.5 6 2.5 6-2.5v14.5l-6 2.5-6-2.5-6 2.5zM9 3.5V18M15 6v14.5"/></svg>Karte</button>
+        <button type="button" data-page="manage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Verwalten</button>
+    </nav>
+
+    <div class="layout" id="layout" data-page="book">
+        <aside class="side" data-on="book near map">
             <div class="search">
                 <form id="searchForm" class="inline" role="search">
-                    <input type="text" id="query" enterkeyhint="search" autocomplete="off" aria-label="Ort suchen" placeholder="Adresse, Google-Maps-Link, Plus Code, Koordinaten">
-                    <button type="submit" class="btn btn-primary">Suchen</button>
+                    <input type="search" id="query" enterkeyhint="search" autocomplete="off" aria-label="Orte durchsuchen oder neue Adresse, Link oder Koordinaten eingeben" placeholder="Name, Adresse oder Link">
+                    <button type="button" class="btn btn-primary" id="btnNew">+ Neu</button>
                 </form>
+                <button type="button" class="btn btn-link btn-net" id="btnNet" hidden></button>
                 <p id="searchStatus" class="hint" role="status"></p>
                 <ul id="hits" class="hits hits-over"></ul>
             </div>
-            <div class="actions map-actions">
-                <button type="button" class="btn btn-ghost" id="btnLocate" aria-pressed="false">Mein Standort</button>
-                <button type="button" class="btn btn-ghost" id="btnFit">Alle zeigen</button>
-                <button type="button" class="btn btn-ghost" id="btnNew">+ Ort</button>
-            </div>
-            <div class="map-frame">
-                <div id="map" role="region" aria-label="Karte mit deinen Orten"></div>
-            </div>
-            <p id="mapStatus" class="hint" role="status"></p>
-        </section>
 
-        <div class="side">
-            <section class="panel">
-                <div class="panel-head">
-                    <h2 class="panel-title">Kategorien</h2>
+            <details class="panel" id="catPanel" data-panel="cats">
+                <summary class="panel-title">Kategorien<span id="catPicked"></span></summary>
+                <div class="fold-bar">
                     <button type="button" class="btn btn-link" id="btnAllCats" hidden>Filter aufheben</button>
                     <button type="button" class="btn btn-link" id="btnCats">Bearbeiten</button>
-                </div>
-                <div class="fold-bar" id="foldBar" hidden>
-                    <button type="button" class="btn btn-link" id="btnFoldAll">Alle einklappen</button>
-                    <button type="button" class="btn btn-link" id="btnUnfoldAll">Alle ausklappen</button>
+                    <span class="fold-bar" id="foldBar" hidden>
+                        <button type="button" class="btn btn-link" id="btnFoldAll">Alle einklappen</button>
+                        <button type="button" class="btn btn-link" id="btnUnfoldAll">Alle ausklappen</button>
+                    </span>
                 </div>
                 <div id="chips" class="chips" role="group" aria-label="Nach Kategorie filtern"></div>
                 <p id="chipsHint" class="hint"></p>
+            </details>
+        </aside>
+
+        <main class="main">
+            <section class="panel" data-on="book">
+                <div class="panel-head">
+                    <h2 class="panel-title" id="listTitle">Orte</h2>
+                    <select id="sort" aria-label="Sortierung">
+                        <option value="name">Von A bis Z</option>
+                        <option value="new">Neueste zuerst</option>
+                    </select>
+                </div>
+                <div class="book">
+                    <div id="list" class="book-list"></div>
+                    <div id="az" class="az" role="group" aria-label="Zum Buchstaben springen" hidden></div>
+                </div>
+                <p id="listEmpty" class="hint"></p>
+                <button type="button" class="btn btn-ghost btn-wide" id="btnMore" hidden>Weitere zeigen</button>
+            </section>
+
+            <section class="panel" data-on="near">
+                <div class="panel-head">
+                    <h2 class="panel-title" id="nearTitle">In der Nähe</h2>
+                    <select id="nearRadius" aria-label="Umkreis"></select>
+                </div>
+                <p id="nearStatus" class="hint" role="status"></p>
+                <ul id="nearList" class="places"></ul>
+                <div class="actions near-actions">
+                    <button type="button" class="btn btn-primary" id="btnNearRetry" hidden>Standort bestimmen</button>
+                    <button type="button" class="btn btn-ghost" id="btnNearMap" hidden>Auf der Karte</button>
+                </div>
+            </section>
+
+            <section class="map-side" data-on="map" aria-label="Karte">
+                <div class="actions map-actions">
+                    <button type="button" class="btn btn-ghost" id="btnLocate" aria-pressed="false">Mein Standort</button>
+                    <button type="button" class="btn btn-ghost" id="btnFit">Alle zeigen</button>
+                </div>
+                <div class="map-frame">
+                    <div id="map" role="region" aria-label="Karte mit deinen Orten"></div>
+                </div>
+                <p id="mapStatus" class="hint" role="status"></p>
+            </section>
+
+            <div data-on="manage">
+            <section class="panel" id="installPanel">
+                <h2 class="panel-title">Als App</h2>
+                <p id="installText">Lege Meps auf den Startbildschirm. Es öffnet sich dann wie eine App, ohne Adressleiste, mit denselben Orten wie hier im Browser. Zum Laden brauchst du weiterhin Internet.</p>
+                <button type="button" class="btn btn-primary btn-wide" id="btnInstall" hidden>App installieren</button>
+                <p class="hint" id="installHint">Auf Android in Chrome: Menü ⋮, dann „Zum Startbildschirm hinzufügen“ und „Installieren“.</p>
             </section>
 
             <section class="panel" id="checkPanel" hidden>
@@ -80,21 +131,6 @@
                     <button type="button" class="btn btn-primary" id="btnReview">Nacheinander prüfen</button>
                     <button type="button" class="btn btn-ghost" id="btnImprove"></button>
                 </div>
-            </section>
-
-            <section class="panel">
-                <h2 class="panel-title" id="listTitle">Orte</h2>
-                <div class="inline list-tools">
-                    <input type="search" id="filterText" placeholder="Filtern" aria-label="Orte filtern">
-                    <select id="sort" aria-label="Sortierung">
-                        <option value="name">Nach Name</option>
-                        <option value="new">Neueste zuerst</option>
-                        <option value="near">Nächste zuerst</option>
-                    </select>
-                </div>
-                <ul id="list" class="places places-scroll"></ul>
-                <p id="listEmpty" class="hint"></p>
-                <button type="button" class="btn btn-ghost btn-wide" id="btnMore" hidden>Weitere zeigen</button>
             </section>
 
             <details class="panel" data-panel="dupes" id="dupePanel">
@@ -129,9 +165,10 @@
                     </ol>
                     <p>Zu den Listen gibt Google keine Koordinaten heraus. Die Seite leitet die Lage aus dem Link ab, manchmal ein paar Kilometer daneben, und kann sie danach über den Namen verbessern.</p>
                 </details>
-                <p class="hint">Deine Orte liegen nur in diesem Browser. Das Kartenbild kommt von OpenStreetMap, der Server sieht den Ausschnitt. Suchtexte und die Position neuer Orte gehen an den Suchdienst Photon (komoot). Google-Kurzlinks (maps.app.goo.gl) löst der Messdienst Globalping auf, er bekommt dabei den Link.</p>
+                <p class="hint">Deine Orte liegen nur in diesem Browser. Beim Filtern und bei „In der Nähe“ verlässt nichts das Gerät. Das Kartenbild kommt von OpenStreetMap, der Server sieht den Ausschnitt. Was du im Netz suchst und die Position neuer Orte gehen an den Suchdienst Photon (komoot). Google-Kurzlinks (maps.app.goo.gl) löst der Messdienst Globalping auf, er bekommt dabei den Link.</p>
             </section>
-        </div>
+            </div>
+        </main>
     </div>
 </div>
 

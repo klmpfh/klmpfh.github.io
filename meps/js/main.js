@@ -1,10 +1,15 @@
-/* Meps – Seite zusammensetzen: Suche, Filter, Liste, Prüfen, Dopplungen, Daten. */
+/* Meps – Seite zusammensetzen: Ansichten, Suche, Filter, Adressbuch, Nähe, Prüfen, Dopplungen, Daten. */
 'use strict';
 
 const $ = id => document.getElementById(id);
 const PAGE = 100;                 // so viele Orte zeigt die Liste auf einmal
 const RADII = [1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000];
 let listLimit = PAGE;
+const PAGES = ['book', 'near', 'map', 'manage'];
+let page = 'book';                // sichtbare Ansicht
+const NEAR = [500, 1000, 2000, 5000, 10000, 25000, 50000, 0];   // Umkreise zur Auswahl, 0 = egal wie weit
+let nearError = '';               // warum der Standort fehlt
+let installPrompt = null;         // Angebot des Browsers, die Seite zu installieren
 const NO_POSITION = 'Darin steckt keine Position. Es gehen Google-Maps-Links, Plus Codes mit Ort und Koordinaten.';
 let exported = null;              // Stand beim letzten Export, erst dann lässt sich alles löschen
 let improving = null;             // laufende Namenssuche: { done, total, found, stop }
@@ -32,6 +37,40 @@ function undoable(message, change) {
     });
 }
 
+/* ── Ansichten ──
+ * Das Adressbuch ist der Anfang. Jede andere Ansicht legt einen Eintrag in den Verlauf, damit
+ * „Zurück“ (am Handy die Geste) wieder zum Adressbuch führt statt aus der App. depth zählt,
+ * wie viele Einträge es bis dorthin sind. */
+
+function pageDepth() { return history.state && history.state.depth || 0; }
+
+/** Wechselt die Ansicht; stack: „Zurück“ führt zur jetzigen statt zum Adressbuch. */
+function showPage(name, stack) {
+    if (name === page) { window.scrollTo(0, 0); return; }
+    const depth = pageDepth();
+    applyPage(name);
+    try {
+        if (name === 'book' && depth) history.go(-depth);
+        else if (depth && !stack) history.replaceState({ page: name, depth }, '');
+        else if (name !== 'book') history.pushState({ page: name, depth: depth + 1 }, '');
+        else history.replaceState(null, '');
+    } catch (e) { /* geht auch ohne Verlauf */ }
+}
+
+function applyPage(name) {
+    page = name;
+    $('layout').dataset.page = name;
+    document.querySelectorAll('[data-on]').forEach(x => { x.hidden = !x.dataset.on.split(' ').includes(name); });
+    document.querySelectorAll('#tabs button').forEach(b => { if (b.dataset.page === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('hits').textContent = '';
+    window.scrollTo(0, 0);
+    if (name === 'near') locate(false);
+    else if (name !== 'map') MAP.stopLocate();   // sonst liefe das GPS im Hintergrund weiter
+    if (name === 'map') MAP.reveal($('map'));
+    showLocating();
+    renderPlaces();
+}
+
 /* ── Filter ── */
 
 /** Gewählte Kategorie zählt mit allem, was darunter liegt. Bei „ohne Unterkategorie“
@@ -55,8 +94,10 @@ function isVisible(p, f) {
             : f.ids.has(NO_CAT);
         if (!hit) return false;
     }
-    const words = norm($('filterText').value).split(' ').filter(Boolean);
-    if (!words.length) return true;
+    const typed = $('query').value;
+    const words = norm(typed).split(' ').filter(Boolean);
+    // Ein Link oder Koordinaten sind kein Suchwort, daraus wird ein neuer Ort.
+    if (!words.length || GEO.readable(typed)) return true;
     const text = norm([p.title, p.address, p.desc].join(' '));
     return words.every(w => text.includes(w));
 }
@@ -68,7 +109,7 @@ function visiblePoints() {
 
 function resetFilter() {
     ui.filter = [];
-    $('filterText').value = '';
+    $('query').value = '';
     saveUi();
     renderPlaces();
 }
@@ -145,37 +186,75 @@ function renderChips() {
     if (focused) { const f = box.querySelector(focused); if (f) f.focus(); }
     renderFoldBar();
     $('chipsHint').textContent = !store.cats.length ? 'Noch keine Kategorien. Du legst sie hier oder beim Speichern eines Orts an.'
-        : ui.filter.length ? 'Karte und Liste zeigen nur die gewählten.' : 'Tippe welche an, um nur diese zu zeigen.';
+        : ui.filter.length ? 'Adressbuch, Nähe und Karte zeigen nur die gewählten.' : 'Tippe welche an, um nur diese zu zeigen.';
     $('btnAllCats').hidden = !ui.filter.length;
+    const picked = ui.filter.map(id => id === NO_CAT ? 'Ohne Kategorie' : onlyOf(id) ? findCat(onlyOf(id)).name + ' (ohne Unterkategorie)' : findCat(id).name);
+    $('catPicked').textContent = picked.length ? ': ' + picked.join(', ') : '';
 }
 
-/* ── Liste und Karte ── */
+/* ── Adressbuch ── */
 
-/** Kategorien, Liste und Karte neu zeichnen. */
+const collate = new Intl.Collator('de', { numeric: true }).compare;
+
+/** Buchstabe, unter dem ein Name steht: A–Z, Umlaute beim Grundbuchstaben, alles andere unter #. */
+function letterOf(name) {
+    const c = name.toUpperCase().normalize('NFD').charAt(0);
+    return c >= 'A' && c <= 'Z' ? c : '#';
+}
+
+/** Kategorien und die sichtbare Ansicht neu zeichnen. */
 function renderPlaces() {
     renderChips();
-    const list = visiblePoints(), here = MAP.here();
-    MAP.draw(list);
-    const sort = ui.sort === 'near' && !here ? 'name' : ui.sort;
-    const names = new Map(list.map(p => [p, titleOf(p)]));
-    const far = new Map(here ? list.map(p => [p, p.at ? GEO.meters(here, p.at) : Infinity]) : []);
-    const compare = new Intl.Collator('de', { numeric: true }).compare;
-    const byName = (a, b) => compare(names.get(a), names.get(b));
-    // Unendlich minus unendlich ist keine Zahl, deshalb erst vergleichen.
-    const byFar = (a, b) => far.get(a) === far.get(b) ? byName(a, b) : far.get(a) - far.get(b);
-    list.sort(sort === 'new' ? (a, b) => b.made - a.made || byName(a, b) : sort === 'near' ? byFar : byName);
-    $('sort').querySelector('[value="near"]').disabled = !here;
-    $('sort').value = sort;
+    renderNet();
+    if (page === 'manage') return;
+    const list = visiblePoints();
+    if (page === 'map') {
+        MAP.draw(list);
+        $('btnFit').disabled = !list.some(p => p.at);
+    } else if (page === 'near') renderNear(list);
+    else renderBook(list);
+}
+
+function renderBook(list) {
+    const rows = list.map(p => { const name = titleOf(p); return { p, name, letter: letterOf(name) }; });
+    const byLetter = (a, b) => a.letter === b.letter ? 0 : a.letter === '#' ? -1 : b.letter === '#' ? 1 : a.letter < b.letter ? -1 : 1;
+    const byName = (a, b) => byLetter(a, b) || collate(a.name, b.name), az = ui.sort === 'name';
+    rows.sort(az ? byName : (a, b) => b.p.made - a.p.made || byName(a, b));
+    $('sort').value = ui.sort;
     $('listTitle').textContent = 'Orte (' + (list.length === store.points.length ? '' : list.length.toLocaleString('de-DE') + ' von ') + store.points.length.toLocaleString('de-DE') + ')';
 
     const box = $('list');
+    let ul = null, letter = '';
     box.textContent = '';
-    list.slice(0, listLimit).forEach(p => box.appendChild(listItem(p, far.get(p))));
-    $('btnMore').hidden = list.length <= listLimit;
-    $('listEmpty').hidden = list.length > 0;
+    rows.slice(0, listLimit).forEach(r => {
+        if (!ul || (az && r.letter !== letter)) {
+            const part = el('section');
+            letter = r.letter;
+            if (az) { part.dataset.letter = letter; part.appendChild(el('h3', 'letter', letter)); }
+            part.appendChild(ul = el('ul', 'places'));
+            box.appendChild(part);
+        }
+        ul.appendChild(listItem(r.p));
+    });
+    $('btnMore').hidden = rows.length <= listLimit;
+    $('listEmpty').hidden = rows.length > 0;
     $('listEmpty').textContent = store.points.length ? 'Kein Ort passt zum Filter.'
-        : 'Noch keine Orte. Suche nach einer Adresse, tippe in die Karte oder importiere deine Orte aus Google Maps.';
-    $('btnFit').disabled = !list.some(p => p.at);
+        : 'Noch keine Orte. Lege oben mit „+ Neu“ einen an, füge einen Link aus Google Maps ein oder hole deine gespeicherten Orte unter „Verwalten“.';
+
+    // Leiste zum Springen, erst wenn sich das lohnt
+    const bar = $('az'), first = new Map();
+    rows.forEach((r, i) => { if (!first.has(r.letter)) first.set(r.letter, i); });
+    bar.hidden = !az || rows.length < 20 || first.size < 3;
+    bar.textContent = '';
+    if (!bar.hidden) first.forEach((at, x) => {
+        const b = el('button', null, x);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+            if (at >= listLimit) { listLimit = at + PAGE; renderPlaces(); }
+            box.querySelector('[data-letter="' + x + '"]').scrollIntoView({ block: 'start' });
+        });
+        bar.appendChild(b);
+    });
 }
 
 function listItem(p, m) {
@@ -189,18 +268,91 @@ function listItem(p, m) {
     else if (p.at[2]) text.appendChild(el('span', 'warn', 'Position nur ungefähr'));
     b.append(dot(colorsOf(p), p.at && p.at[2]), text);
     if (Number.isFinite(m)) b.appendChild(el('span', 'far', GEO.distance(m)));
-    b.title = p.at ? 'Auf der Karte zeigen' : 'Bearbeiten';
-    b.addEventListener('click', () => { if (p.at) showOnMap(() => MAP.focus(p)); else editPoint(p); });
-    const edit = button('✎', 'icon', () => editPoint(p), 'Bearbeiten');
-    edit.setAttribute('aria-label', titleOf(p) + ' bearbeiten');
-    li.append(b, edit);
+    b.addEventListener('click', () => showPoint(p));
+    li.appendChild(b);
     return li;
 }
 
-/** Auf dem Handy liegt die Karte über der Liste und ist dann oft außer Sicht. */
+/** Eintrag im Adressbuch: alles zum Ort und was man damit tun kann. */
+async function showPoint(p) {
+    const body = el('div', 'entry'), row = el('div', 'actions'), open = el('p', 'map-links');
+    const name = [p.title, p.address].filter(Boolean).join(', ');
+    MAP.facts(body, p);
+    // Eine ungefähre Position führt daneben, dann lieber die Adresse.
+    const goal = p.at && (!p.at[2] || !p.address) ? p.at[0] + ',' + p.at[1] : name;
+    if (goal) {
+        const route = el('a', 'btn btn-primary', 'Route');
+        route.href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(goal);
+        route.target = '_blank';
+        route.rel = 'noopener noreferrer';
+        route.title = 'Route dorthin in Google Maps';
+        row.appendChild(route);
+    }
+    if (p.at) row.appendChild(button('Auf der Karte', 'ghost', () => done('map')));
+    const text = p.address || (p.at ? GEO.format(p.at) : '');
+    if (text) row.appendChild(button(p.address ? 'Adresse kopieren' : 'Koordinaten kopieren', 'ghost', async () => {
+        try { await navigator.clipboard.writeText(text); toast('Kopiert.'); } catch (e) { toast('Der Browser gibt die Zwischenablage nicht frei.'); }
+    }));
+    if (navigator.share) row.appendChild(button('Teilen', 'ghost', () => {
+        const data = { title: titleOf(p), text: name || GEO.format(p.at) };
+        if (p.at) data.url = 'https://www.google.com/maps/search/?api=1&query=' + p.at[0] + ',' + p.at[1];
+        navigator.share(data).catch(() => { /* abgebrochen */ });
+    }));
+    MAP.links(open, p);
+    body.append(row, open);
+    let done = null;
+    const what = await openFlyover({
+        title: titleOf(p), body, wide: true, onOpen: close => { done = close; },
+        buttons: [{ label: 'Bearbeiten', kind: 'ghost', value: 'edit' }, { label: 'Schließen', kind: 'primary', value: null, autofocus: true }]
+    });
+    const now = findPoint(p.id);   // kann inzwischen in einem anderen Tab geändert sein
+    if (!now) return;
+    if (what === 'edit') editPoint(now);
+    else if (what === 'map') showOnMap(() => MAP.focus(now));
+}
+
+/** Zur Karte wechseln und dort etwas zeigen; „Zurück“ führt wieder hierher. */
 function showOnMap(action) {
-    $('map').scrollIntoView({ block: 'nearest' });
+    showPage('map', true);
     action();
+}
+
+/* ── In der Nähe ── */
+
+function locate(center) {
+    nearError = '';
+    MAP.locate(message => {
+        if (message) { nearError = message; if (page === 'map') toast(message); }
+        showLocating();
+        if (page === 'near') renderPlaces();
+    }, center);
+}
+
+function showLocating() {
+    const on = MAP.locating();
+    $('btnLocate').setAttribute('aria-pressed', String(on));
+    $('btnLocate').textContent = on && !MAP.here() ? 'Suche Standort …' : 'Mein Standort';
+}
+
+function radiusLabel(m) { return m ? 'bis ' + GEO.distance(m) : 'egal wie weit'; }
+
+function renderNear(list) {
+    const here = MAP.here(), box = $('nearList'), status = $('nearStatus');
+    box.textContent = '';
+    $('btnNearRetry').hidden = MAP.locating();
+    $('btnNearMap').hidden = !here;
+    $('nearTitle').textContent = 'In der Nähe';
+    if (!here) {
+        status.textContent = nearError || 'Suche deinen Standort …';
+        return;
+    }
+    const rows = list.filter(p => p.at).map(p => ({ p, m: GEO.meters(here, p.at) })).sort((a, b) => a.m - b.m);
+    const close = ui.near ? rows.filter(r => r.m <= ui.near) : rows, show = close.length ? close.slice(0, PAGE) : rows.slice(0, 5);
+    $('nearTitle').textContent = 'In der Nähe (' + close.length.toLocaleString('de-DE') + ')';
+    status.textContent = !rows.length ? (store.points.length ? 'Kein Ort mit Position passt zum Filter.' : 'Noch keine Orte im Adressbuch.')
+        : !close.length ? 'Im Umkreis von ' + GEO.distance(ui.near) + ' ist nichts. Am nächsten:'
+        : close.length > PAGE ? 'Die nächsten ' + PAGE + ', Entfernung in Luftlinie.' : 'Entfernung in Luftlinie.';
+    show.forEach(r => box.appendChild(listItem(r.p, r.m)));
 }
 
 /* ── Prüfen: Orte ohne oder mit ungefährer Position ── */
@@ -348,31 +500,74 @@ function renderAll(fit) {
     if (fit === true) MAP.fit(store.points);
 }
 
-/* ── Suche ── */
+/* ── Suche ──
+ * Tippen filtert nur, was schon da ist. Ins Netz geht der Text erst auf Knopfdruck, oder mit
+ * Enter, wenn im Adressbuch nichts passt oder es ein Link bzw. eine Position ist. */
+
+function renderNet() {
+    const text = $('query').value.trim();
+    $('btnNet').hidden = !text;
+    $('btnNet').textContent = GEO.readable(text) ? 'Daraus einen neuen Ort anlegen' : '„' + text + '“ im Netz suchen';
+}
+
+/** Fundstelle: auf der Karte zeigen, sonst gleich als neuen Eintrag öffnen. */
+function takeFound(c) {
+    $('query').value = $('hits').textContent = $('searchStatus').textContent = '';
+    renderPlaces();
+    if (page === 'map') MAP.candidate(c, true); else editPoint(null, c);
+}
 
 async function search() {
     const text = $('query').value.trim(), hits = $('hits'), status = $('searchStatus');
     hits.textContent = status.textContent = '';
     if (!text) return;
     status.textContent = 'Suche …';
+    const near = MAP.here() || MAP.center();
     try {
-        const found = await GEO.read(text, /\s\S/.test(text) ? null : MAP.center());
+        const found = await GEO.read(text, /\s\S/.test(text) ? null : near);
         if ($('query').value.trim() !== text) return;
         if (found || GEO.readable(text)) {
-            status.textContent = found && found.at ? '' : NO_POSITION;
-            if (found && found.at) MAP.candidate({ at: found.at, title: found.title, address: '', cid: found.cid }, true);
+            if (found && found.at) takeFound({ at: found.at, title: found.title, address: '', cid: found.cid });
+            else status.textContent = NO_POSITION;
             return;
         }
-        const list = await GEO.search(text, MAP.center());
+        const list = await GEO.search(text, near);
         if ($('query').value.trim() !== text) return;
         status.textContent = list.length ? '' : 'Nichts gefunden.';
-        const take = h => {
-            hits.textContent = '';
-            MAP.candidate({ at: h.at, title: h.title, address: h.address }, true);
-        };
-        if (list.length === 1) take(list[0]);
-        else list.forEach(h => hits.appendChild(hitItem(h, () => take(h))));
+        list.forEach(h => hits.appendChild(hitItem(h, () => takeFound({ at: h.at, title: h.title, address: h.address }))));
     } catch (e) { status.textContent = 'Die Suche ist gerade nicht erreichbar.'; }
+}
+
+/* ── App ── */
+
+function initInstall() {
+    const installed = document.documentElement.classList.contains('is-standalone');
+    $('installPanel').hidden = installed;
+    if (installed) return;
+    const show = () => { $('btnInstall').hidden = !installPrompt; $('installHint').hidden = !!installPrompt; };
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; show(); });
+    window.addEventListener('appinstalled', () => { installPrompt = null; $('installPanel').hidden = true; toast('Meps ist installiert.'); });
+    $('btnInstall').addEventListener('click', async () => {
+        const ask = installPrompt;
+        installPrompt = null;   // gilt nur einmal
+        if (ask) { ask.prompt(); await ask.userChoice; }
+        show();
+    });
+}
+
+/** Start über das App-Symbol (Kurzbefehle) oder „Teilen“ aus einer anderen App, siehe manifest.webmanifest. */
+function openFromLink() {
+    const q = new URLSearchParams(location.search), shared = ['titel', 'text', 'link'].map(k => (q.get(k) || '').trim()).filter(Boolean);
+    const start = q.has('nah') ? 'near' : history.state && PAGES.includes(history.state.page) ? history.state.page : 'book';
+    if (q.has('nah') || q.has('neu') || shared.length) {
+        try { history.replaceState(start === 'book' ? null : { page: start, depth: 0 }, '', location.pathname + location.hash); } catch (e) { /* bleibt stehen */ }
+    }
+    applyPage(start);
+    if (shared.length) {
+        // Google Maps teilt Name und Link zusammen in einem Text; der Link ist genauer.
+        const text = shared.join(' '), url = text.match(/https?:\/\/\S+/);
+        editPoint(null, {}, url ? url[0] : text);
+    } else if (q.has('neu')) editPoint(null, {});
 }
 
 /* ── Start ── */
@@ -389,18 +584,34 @@ function download(name, text) {
     loadStore();
     loadUi();
 
-    $('searchForm').addEventListener('submit', e => { e.preventDefault(); search(); });
-    $('query').addEventListener('input', () => { $('hits').textContent = $('searchStatus').textContent = ''; });
+    $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showPage(b.dataset.page); });
+    window.addEventListener('popstate', e => {
+        const name = e.state && PAGES.includes(e.state.page) ? e.state.page : 'book';
+        if (name !== page) applyPage(name);
+    });
+
+    $('searchForm').addEventListener('submit', e => {
+        e.preventDefault();
+        if (GEO.readable($('query').value) || !visiblePoints().length) search(); else $('query').blur();
+    });
+    $('btnNet').addEventListener('click', search);
+    $('query').addEventListener('input', () => {
+        $('hits').textContent = $('searchStatus').textContent = '';
+        listLimit = PAGE;
+        renderPlaces();
+    });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') $('hits').textContent = ''; });
     document.addEventListener('click', e => { if (!e.target.closest('.search')) $('hits').textContent = ''; });
 
-    $('btnLocate').addEventListener('click', () => MAP.locate(message => {
-        const on = MAP.locating();
-        $('btnLocate').setAttribute('aria-pressed', String(on));
-        $('btnLocate').textContent = on && !MAP.here() ? 'Suche Standort …' : 'Mein Standort';
-        if (message) toast(message);
-        renderPlaces();
-    }));
+    $('btnLocate').addEventListener('click', () => {
+        if (MAP.locating()) { MAP.stopLocate(); showLocating(); } else locate(true);
+    });
+    $('btnNearRetry').addEventListener('click', () => { locate(false); renderPlaces(); });
+    $('btnNearMap').addEventListener('click', () => showOnMap(() => MAP.around(ui.near || 5000)));
+    NEAR.forEach(m => { const o = el('option', null, radiusLabel(m)); o.value = m; $('nearRadius').appendChild(o); });
+    if (!NEAR.includes(ui.near)) ui.near = 2000;
+    $('nearRadius').value = ui.near;
+    $('nearRadius').addEventListener('change', () => { ui.near = Number($('nearRadius').value); saveUi(); renderPlaces(); });
     $('btnFit').addEventListener('click', () => { MAP.clearExtras(); MAP.fit(visiblePoints()); });
     $('btnNew').addEventListener('click', () => editPoint(null, {}));
 
@@ -408,8 +619,7 @@ function download(name, text) {
     $('btnCats').addEventListener('click', e => editCats(e.currentTarget));
     $('btnFoldAll').addEventListener('click', () => foldAll(true));
     $('btnUnfoldAll').addEventListener('click', () => foldAll(false));
-    $('filterText').addEventListener('input', () => { listLimit = PAGE; renderPlaces(); });
-    $('sort').addEventListener('change', () => { ui.sort = $('sort').value; saveUi(); renderPlaces(); });
+    $('sort').addEventListener('change', () => { ui.sort = $('sort').value; listLimit = PAGE; saveUi(); renderPlaces(); });
     $('btnMore').addEventListener('click', () => { listLimit += PAGE; renderPlaces(); });
     $('btnImprove').addEventListener('click', improveAll);
     $('btnReview').addEventListener('click', () => { const p = toCheck()[0]; if (p) editPoint(p); });
@@ -419,6 +629,8 @@ function download(name, text) {
     $('radius').addEventListener('change', () => { setRadius(Number($('radius').value)); renderDupes(); });
     $('btnApartReset').addEventListener('click', () => undoable('Alle Paare werden wieder geprüft.', () => { store.apart = {}; }));
 
+    // Am Handy stehen die Kategorien sonst vor dem Adressbuch.
+    if (window.matchMedia('(min-width: 960.02px)').matches) $('catPanel').open = true;
     document.querySelectorAll('details[data-panel]').forEach(d => {
         if (typeof ui.open[d.dataset.panel] === 'boolean') d.open = ui.open[d.dataset.panel];
         d.addEventListener('toggle', () => {
@@ -460,7 +672,8 @@ function download(name, text) {
     window.addEventListener('storage', e => { if (e.key === STORE_KEY) { loadStore(); renderAll(); } });
 
     setRadius(ui.radius);
-    MAP.init($('map'));
+    initInstall();
+    openFromLink();
     renderAll();
     initTransfer();
 })();

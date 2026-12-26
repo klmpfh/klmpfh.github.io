@@ -83,6 +83,40 @@ function markFolded(box) {
     });
 }
 
+/* ── Zurück-Geste ──
+ * Die meisten Flyover schließt Android bei „Zurück“ selbst. Bei denen mit closedby="none"
+ * (Formular, Übertragung) ginge es sonst eine Seite zurück und die Eingaben wären weg:
+ * Solange einer offen ist, liegt deshalb ein eigener Eintrag im Verlauf. */
+const backStack = [];
+let backEntry = false;
+
+function backPush() {
+    if (backEntry) return;
+    try { history.pushState(history.state, ''); backEntry = true; } catch (e) { /* dann ohne */ }
+}
+
+/** Meldet einen Flyover an; liefert die Funktion zum Abmelden. */
+function backGuard(dismiss) {
+    backStack.push(dismiss);
+    backPush();
+    return () => {
+        backStack.splice(backStack.indexOf(dismiss), 1);
+        // Erst danach aufräumen: „Speichern und weiter“ öffnet gleich den nächsten.
+        setTimeout(() => {
+            if (backStack.length || !backEntry) return;
+            backEntry = false;
+            history.back();
+        }, 0);
+    };
+}
+
+window.addEventListener('popstate', async () => {
+    if (!backEntry || !backStack.length) return;
+    backEntry = false;
+    await backStack[backStack.length - 1]();
+    if (backStack.length) backPush();
+});
+
 let toastTimer = 0;
 
 /** Kurze Meldung am unteren Rand, wahlweise mit „Rückgängig“. */
@@ -161,6 +195,7 @@ function openFlyover(opts) {
         function close(value) {
             if (done) return;
             done = true;
+            if (release) release();
             dlg.close();
             const note = dlg.querySelector('#toast');
             if (note) document.body.appendChild(note);
@@ -189,6 +224,7 @@ function openFlyover(opts) {
         dlg.addEventListener('pointerdown', e => { downOutside = e.target === dlg; });
         dlg.addEventListener('click', e => { if (e.target === dlg && downOutside) dismiss(); });
 
+        const release = opts.sticky || opts.guard ? backGuard(dismiss) : null;
         dlg.showModal();
         // Breite Flyover (z. B. Bildvorschau) immer mittig
         if (!opts.wide) placeFlyover(dlg, opts.anchor);

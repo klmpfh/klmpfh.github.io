@@ -35,8 +35,9 @@ function startFocus(form, input) {
 
 /* ── Ort ── */
 
-/** Ort anlegen (p = null, Vorgaben in draft) oder ändern. */
-async function editPoint(p, draft) {
+/** Ort anlegen (p = null, Vorgaben in draft) oder ändern. shared: Text, der gleich wie
+ *  Eingefügtes gelesen wird, z. B. aus Google Maps an die App geteilt. */
+async function editPoint(p, draft, shared) {
     const isNew = !p;
     const d = Object.assign({ title: '', address: '', desc: '', at: null, cats: {}, cid: '' }, p ? SYNC.copy(p) : null, draft);
     // Gerade gefilterte Kategorien liegen für einen neuen Ort nahe.
@@ -301,6 +302,7 @@ async function editPoint(p, draft) {
             });
             small.set(d.at);
             if (isNew) fillAddress(true);
+            if (shared) { pasted.value = shared; takePasted(true); }
         },
         buttons: [
             !isNew && { label: 'Löschen', kind: 'danger', value: 'delete' },
@@ -333,8 +335,8 @@ async function editPoint(p, draft) {
     if (next) { editPoint(next); return; }
     // Passt der Filter nicht dazu, wäre der Ort sonst gleich unsichtbar.
     if (!isVisible(clean)) resetFilter();
-    if (clean.at) MAP.focus(clean);
-    else toast('Gespeichert, noch ohne Position auf der Karte.');
+    if (page === 'map' && clean.at) MAP.focus(clean);
+    else toast(clean.at ? '„' + titleOf(clean) + '“ gespeichert.' : 'Gespeichert, noch ohne Position auf der Karte.');
 }
 
 /** Eintrag einer Trefferliste. */

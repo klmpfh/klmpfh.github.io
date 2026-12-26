@@ -48,27 +48,55 @@ header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .hint { color: var(--muted); font-size: 12.5px; }
 .hint:empty { display: none; }
 
-/* ── Layout: Karte links (bleibt stehen), Listen rechts ── */
+/* ── Ansichten: oben als Reiter, am Handy als Leiste am unteren Rand ── */
+
+.tabs {
+    display: flex;
+    gap: 4px;
+    width: fit-content;
+    margin: 0 auto 18px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.tabs button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 16px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--muted);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tabs button:hover { color: var(--primary-strong); }
+.tabs button[aria-current] { background: var(--primary-light); color: var(--primary-strong); }
+.tabs svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-columns: 340px minmax(0, 1fr);
     gap: 18px;
     align-items: start;
+    max-width: 1080px;
+    margin: 0 auto;
 }
 
-.map-side {
-    position: sticky;
-    top: calc(var(--theme-nav-height) + 16px);
-    height: calc(100vh - var(--theme-nav-height) - 118px);   /* mit Seitenkopf ganz im Fenster */
-    min-height: 380px;
-    display: grid;
-    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
-    gap: 10px;
-}
+.layout[data-page="map"] { max-width: none; }
+.layout[data-page="manage"] { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+.side { min-width: 0; }
+.main { min-width: 0; }
 
-.map-frame { position: relative; min-height: 0; }
-.map-frame, #mapStatus { grid-column: 1 / -1; }
+.map-side { display: flex; flex-direction: column; gap: 10px; }
+.map-frame { position: relative; height: calc(100vh - var(--theme-nav-height) - 240px); min-height: 380px; }
 
 #map {
     height: 100%;
@@ -77,21 +105,32 @@ header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
     background: var(--theme-surface-muted);
     isolation: isolate;   /* Leaflet-Ebenen unter dem Kopfmenü und den Suchtreffern halten */
     font: inherit;
-    scroll-margin: calc(var(--theme-nav-height) + 12px) 0 12px;
 }
 
 #map:focus:not(:focus-visible) { outline: none; }
 
 @media (max-width: 960px) {
-    .layout { grid-template-columns: minmax(0, 1fr); }
-    .map-side { position: static; height: auto; min-height: 0; }
-    .map-frame { height: clamp(300px, 58vh, 560px); }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
-/* Am Handy etwas flacher, damit neben und unter der Karte genug Seite zum Scrollen bleibt.
-   svh: Höhe bei eingeblendeter Adressleiste, sonst springt die Karte beim Scrollen. */
-@media (max-width: 559.98px) {
-    .map-frame { height: clamp(240px, 45vh, 420px); height: clamp(240px, 45svh, 420px); }
+@media (max-width: 760px) {
+    body { padding: calc(var(--theme-nav-height) + 14px) 12px calc(84px + env(safe-area-inset-bottom)); }
+    .tabs {
+        position: fixed;
+        z-index: 9000;   /* unter dem Kopfmenü */
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        margin: 0;
+        padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+        border-width: 1px 0 0;
+        border-radius: 0;
+    }
+    .tabs button { flex: 1 1 0; min-width: 0; min-height: 52px; flex-direction: column; gap: 2px; padding: 4px 2px; font-size: 11.5px; }
+    .tabs svg { width: 22px; height: 22px; }
+    /* svh: Höhe bei eingeblendeter Adressleiste, sonst springt die Karte beim Scrollen. */
+    .map-frame { height: calc(100vh - 330px); height: calc(100svh - var(--theme-nav-height) - 270px); min-height: 260px; }
 }
 
 .panel {
@@ -104,8 +143,9 @@ header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
     box-shadow: var(--theme-shadow-sm);
 }
 
-.panel-head { display: flex; align-items: baseline; gap: 14px; }
-.panel-head .panel-title { flex: 1 1 auto; }
+.panel-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.panel-head .panel-title { flex: 1 1 auto; margin-bottom: 0; }
+.panel-head select { flex: 0 0 160px; }
 
 .panel-title {
     font-size: 11px;
@@ -120,9 +160,7 @@ summary { cursor: pointer; }
 details.panel:not([open]) > summary { margin-bottom: 0; }
 summary:hover { color: var(--primary-strong); }
 
-@media (max-width: 760px) {
-    .map-side { grid-template: none / minmax(0, 1fr); }
-}
+#catPicked { color: var(--primary-strong); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
 
 /* ── Felder und Knöpfe ── */
 
@@ -286,12 +324,14 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .chip-head.has-pick .twisty::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary-strong); }
 @media (prefers-reduced-motion: reduce) { .twisty::before { transition: none; } }
 
-.fold-bar { display: flex; gap: 14px; margin: -4px 0 8px; }
+.fold-bar { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; }
+.fold-bar .fold-bar { margin: 0; }
 .fold-bar[hidden] { display: none; }
 
 /* ── Suche ── */
 
-.search { position: relative; }
+.search { position: relative; margin-bottom: 14px; }
+.btn-net { margin-top: 8px; min-height: 28px; font-size: 13.5px; overflow-wrap: anywhere; }
 .search > .hint { margin-top: 6px; }
 .search input { background: var(--surface); }
 
@@ -344,7 +384,11 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 :is(#map, .mini-map) .leaflet-tooltip-top::before { border-top-color: var(--surface); }
 :is(#map, .mini-map) a.leaflet-popup-close-button { color: var(--muted); }
 
-.map-popup { display: flex; flex-direction: column; gap: 7px; overflow-wrap: anywhere; }
+.map-popup, .entry { display: flex; flex-direction: column; gap: 7px; overflow-wrap: anywhere; }
+.entry { gap: 10px; margin-top: 10px; }
+.entry .actions { margin-top: 4px; }
+.entry a:not(.btn) { color: var(--primary-strong); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .map-popup .muted { font-size: 12px; }
 .map-links { color: var(--muted); font-size: 12.5px; }
 .map-links:empty { display: none; }
@@ -400,17 +444,55 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 
 /* ── Liste der Orte ── */
 
-.list-tools { margin-bottom: 8px; }
-.list-tools select { flex: 0 0 150px; }
+.book { display: flex; align-items: flex-start; gap: 6px; }
+.book-list { flex: 1 1 auto; min-width: 0; }
+.book-list section { scroll-margin-top: calc(var(--theme-nav-height) + 4px); }
+
+.letter {
+    position: sticky;
+    top: var(--theme-nav-height);
+    z-index: 1;
+    padding: 6px 0 4px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    color: var(--primary-strong);
+    font-size: 14px;
+    font-weight: 800;
+}
+
+/* Buchstaben am rechten Rand, auf die Fensterhöhe verteilt */
+.az {
+    position: sticky;
+    top: calc(var(--theme-nav-height) + 8px);
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    width: 30px;
+    margin-right: -8px;
+    max-height: calc(100vh - var(--theme-nav-height) - 90px);
+    max-height: calc(100svh - var(--theme-nav-height) - 90px);
+}
+
+.az button {
+    flex: 0 1 26px;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--primary-strong);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+.az button:hover { background: var(--primary-light); }
+
+.near-actions:has(> :not([hidden])) { margin-top: 10px; }
 
 .places { list-style: none; margin: 0 -8px; }
 .places li { display: flex; align-items: center; }
 .places li.more { padding: 4px 8px 8px; }
-.places-scroll { max-height: 520px; overflow-y: auto; }
-
-@media (max-width: 960px) {
-    .places-scroll { max-height: none; }
-}
 
 .place {
     flex: 1 1 auto;
@@ -483,6 +565,11 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
    „Speichern“ liegen: Die Meldung kommt dann oben hin. Breite wie FLYOVER_ANCHOR_MQ in dialog.js. */
 @media (max-width: 559.98px) {
     dialog .toast { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+}
+
+/* Über der Leiste mit den Ansichten */
+@media (max-width: 760px) {
+    body > .toast { bottom: calc(74px + env(safe-area-inset-bottom)); }
 }
 
 /* ── Flyover – siehe dialog.js ── */

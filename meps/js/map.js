@@ -1,8 +1,9 @@
 /* Meps – Karte (Leaflet aus wohnung/vendor/, Kartenbild von OpenStreetMap).
  *
  * Die Orte werden auf eine Leinwand gezeichnet statt als einzelne Elemente, damit auch
- * Tausende flüssig bleiben. Für Tastatur und Screenreader gibt es dieselben Orte als
- * Liste neben der Karte.
+ * Tausende flüssig bleiben. Für Tastatur und Screenreader gibt es dieselben Orte im
+ * Adressbuch. Die Karte entsteht erst, wenn ihre Ansicht zum ersten Mal aufgeht (reveal);
+ * die eigene Position gibt es auch ohne sie.
  */
 'use strict';
 
@@ -17,6 +18,7 @@ const MAP = (() => {
     let popup = null, popupOpenBefore = false;
     let me = null;             // eigene Position: { at, accuracy, dot, ring }
     let watchId = null;        // laufende Ortung
+    let fitLater = false;      // alle zeigen, sobald die Karte sichtbar ist
     let Dot = null;
 
     /** Kreis mit einem Tortenstück je Kategorie; ungefähre Position: gestrichelter Rand. */
@@ -86,12 +88,21 @@ const MAP = (() => {
             if (!popupOpenBefore) candidate({ at, title: '', address: '' });
         });
         map.on('popupclose', e => { if (e.popup === popup) { popup = null; openId = null; } });
-        new ResizeObserver(() => map.invalidateSize()).observe(box);
+        new ResizeObserver(() => { if (box.clientWidth) map.invalidateSize(); }).observe(box);
+        drawMe(false);
+    }
+
+    /** Die Ansicht mit der Karte ist gerade sichtbar geworden. */
+    function reveal(canvas) {
+        if (!box) init(canvas);
+        else if (map) map.invalidateSize({ pan: false });
+        if (fitLater) { fitLater = false; fit(store.points); }
     }
 
     function fit(points) {
         const list = points.filter(p => p.at);
-        if (!map || !list.length) return false;
+        if (!list.length) return false;
+        if (!map || !box.clientWidth) { fitLater = true; return false; }
         map.fitBounds(L.latLngBounds(list.map(p => [p.at[0], p.at[1]])), { padding: [40, 40], maxZoom: 16 });
         return true;
     }
@@ -151,10 +162,21 @@ const MAP = (() => {
     }
 
     function pointBody(p) {
-        const body = el('div', 'map-popup'), cats = shownCats(p);
+        const body = el('div', 'map-popup');
         body.appendChild(el('p', 'map-title', titleOf(p)));
+        facts(body, p);
+        const row = el('div', 'actions'), open = el('p', 'map-links');
+        row.appendChild(button('Bearbeiten', 'primary', () => editPoint(p)));
+        links(open, p);
+        body.append(row, open);
+        return body;
+    }
+
+    /** Adresse, Position, Kategorien und Beschreibung eines Orts, für Popup und Eintrag. */
+    function facts(body, p) {
+        const cats = shownCats(p);
         if (p.address && p.title) body.appendChild(el('p', null, p.address));
-        body.appendChild(el('p', 'muted', GEO.format(p.at) + (me ? ' · ' + GEO.distance(GEO.meters(me.at, p.at)) + ' entfernt' : '')));
+        if (p.at) body.appendChild(el('p', 'muted', GEO.format(p.at) + (me ? ' · ' + GEO.distance(GEO.meters(me.at, p.at)) + ' entfernt' : '')));
         if (cats.length) {
             const row = el('p', 'tags');
             cats.forEach(c => { const t = el('span', 'tag'); t.append(dot([COLORS[c.color]]), catLabel(c)); row.appendChild(t); });
@@ -165,12 +187,8 @@ const MAP = (() => {
             linkify(d, p.desc);
             body.appendChild(d);
         }
-        if (p.at[2]) body.appendChild(el('p', 'warn', 'Position nur ungefähr'));
-        const row = el('div', 'actions'), open = el('p', 'map-links');
-        row.appendChild(button('Bearbeiten', 'primary', () => editPoint(p)));
-        links(open, p);
-        body.append(row, open);
-        return body;
+        if (!p.at) body.appendChild(el('p', 'warn', 'ohne Position'));
+        else if (p.at[2]) body.appendChild(el('p', 'warn', 'Position nur ungefähr'));
     }
 
     /** Links zu Google Maps und OpenStreetMap; p: { title, address, at, cid }. */
@@ -235,7 +253,9 @@ const MAP = (() => {
         const picked = p => { p = p.wrap(); onPick(makeAt(p.lat, p.lng)); };
         small.on('click', e => picked(e.latlng));
         pin.on('dragend', () => picked(pin.getLatLng()));
-        if (map) small.setView(map.getCenter(), map.getZoom()); else small.setView([51.2, 10.4], 5);
+        if (map) small.setView(map.getCenter(), map.getZoom());
+        else if (ui.view) small.setView([ui.view[0], ui.view[1]], ui.view[2]);
+        else small.setView([51.2, 10.4], 5);
         const sizes = new ResizeObserver(() => small.invalidateSize());
         sizes.observe(target);
         let first = true;
@@ -268,27 +288,38 @@ const MAP = (() => {
 
     /* ── Eigene Position ── */
 
-    /** Schaltet die Ortung ein oder aus. onChange(Meldung|null) bei jeder Änderung. */
-    function locate(onChange) {
-        if (watchId !== null) { stopLocate(); onChange(null); return; }
+    /** Zeichnet die eigene Position, falls es schon eine Karte gibt; center: beim ersten Mal hinspringen. */
+    function drawMe(center) {
+        if (!map || !me) return;
+        const at = [me.at[0], me.at[1]];
+        if (!me.dot) {
+            me.ring = L.circle(at, { radius: 1, color: '#1f63b8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+            me.dot = L.circleMarker(at, { radius: 8, color: '#fff', weight: 3, fillColor: '#1f63b8', fillOpacity: 1, bubblingMouseEvents: false })
+                .on('click', () => candidate({ at: me.at, title: '', address: '' }))
+                .bindTooltip('Du bist hier', { direction: 'top', offset: [0, -8] }).addTo(map);
+            if (center) map.setView(at, Math.max(map.getZoom(), 15));
+        }
+        me.ring.setLatLng(at).setRadius(me.accuracy);
+        me.dot.setLatLng(at);
+    }
+
+    /** Ausschnitt um die eigene Position; radius in Metern. */
+    function around(radius) {
+        if (map && me) map.fitBounds(L.latLng(me.at[0], me.at[1]).toBounds(2 * radius));
+    }
+
+    /** Schaltet die Ortung ein. onChange(Meldung|null) bei jeder Änderung;
+     *  center: Karte beim ersten Fund dorthin schieben. */
+    function locate(onChange, center) {
+        if (watchId !== null) return;
         if (!navigator.geolocation) { onChange('Dieser Browser kann den Standort nicht bestimmen.'); return; }
         watchId = navigator.geolocation.watchPosition(pos => {
             const at = makeAt(pos.coords.latitude, pos.coords.longitude);
             if (!at || watchId === null) return;
             // Kleines Zittern der Ortung soll die Liste nicht ständig neu sortieren.
             const old = me, moved = !old || GEO.meters(old.at, at) > 15;
-            me = { at: moved ? at : old.at, dot: old && old.dot, ring: old && old.ring };
-            if (map) {
-                if (!me.dot) {
-                    me.ring = L.circle([at[0], at[1]], { radius: 1, color: '#1f63b8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
-                    me.dot = L.circleMarker([at[0], at[1]], { radius: 8, color: '#fff', weight: 3, fillColor: '#1f63b8', fillOpacity: 1, bubblingMouseEvents: false })
-                        .on('click', () => candidate({ at: me.at, title: '', address: '' }))
-                        .bindTooltip('Du bist hier', { direction: 'top', offset: [0, -8] }).addTo(map);
-                    map.setView([at[0], at[1]], Math.max(map.getZoom(), 15));
-                }
-                me.ring.setLatLng([at[0], at[1]]).setRadius(pos.coords.accuracy);
-                me.dot.setLatLng([at[0], at[1]]);
-            }
+            me = { at: moved ? at : old.at, accuracy: pos.coords.accuracy, dot: old && old.dot, ring: old && old.ring };
+            drawMe(center);
             if (moved) onChange(null);
         }, err => {
             const denied = err.code === 1;
@@ -308,10 +339,10 @@ const MAP = (() => {
     }
 
     return {
-        init, draw, fit, focus, candidate, mini, links, showGroup, clearExtras, locate,
+        reveal, draw, fit, focus, candidate, mini, links, facts, showGroup, clearExtras, locate, stopLocate, around,
         here: () => me && me.at,
         locating: () => watchId !== null,
         /** Mitte des Ausschnitts, wenn er klein genug ist, um eine Suche einzugrenzen. */
-        center: () => map && map.getZoom() >= 8 ? [map.getCenter().lat, map.getCenter().lng] : null
+        center: () => ui.view && ui.view[2] >= 8 ? [ui.view[0], ui.view[1]] : null
     };
 })();

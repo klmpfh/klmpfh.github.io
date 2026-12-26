@@ -161,8 +161,9 @@ function loadUi() {
     ui = {
         view: Array.isArray(u.view) && u.view.length === 3 && u.view.every(Number.isFinite) ? u.view : null,
         filter: Array.isArray(u.filter) ? u.filter.filter(x => typeof x === 'string') : [],
-        sort: ['name', 'new', 'near'].includes(u.sort) ? u.sort : 'name',
+        sort: ['name', 'new'].includes(u.sort) ? u.sort : 'name',
         radius: Number.isFinite(u.radius) ? Math.max(1, Math.min(5000, u.radius)) : 50,
+        near: Number.isFinite(u.near) && u.near >= 0 ? u.near : 2000,   // Umkreis bei „In der Nähe“ in Metern, 0 = egal wie weit
         open: u.open && typeof u.open === 'object' ? u.open : {},
         tried: u.tried && typeof u.tried === 'object' ? u.tried : {},  // Namenssuche ohne Ergebnis: { Ort-Kennung: 1 }
         folded: u.folded && typeof u.folded === 'object' ? u.folded : {}   // eingeklappte Oberkategorien: { Kennung: 1 }

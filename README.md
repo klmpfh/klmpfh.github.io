@@ -99,7 +99,11 @@ relativ, über die eigene `src`-Angabe.
   Status (offen/fällig/überfällig/zurück), Filter und Suche. Daten liegen nur im localStorage des Browsers,
   Backup als JSON-Datei herunterladen und wieder einlesen. Einträge mit Startdatum in der Zukunft zeigen
   „in X Tagen · für Y Tage“. Installierbar und offline nutzbar (manifest.webmanifest, sw.js, Icons in `icons/`).
-- `/meps/` – Meps: Orte (Adresse und/oder Koordinaten, Titel, Beschreibung) in Kategorien auf einer OpenStreetMap-Karte. Ein Ort kann in
+- `/meps/` – Meps: Adressbuch für Orte (Adresse und/oder Koordinaten, Titel, Beschreibung) in Kategorien. Vier Ansichten: Adressbuch (A–Z mit
+  Sprungleiste, Tipp öffnet den Eintrag mit Route, Karte, Kopieren, Teilen), „In der Nähe“ (nach Entfernung vom eigenen Standort, Umkreis wählbar,
+  rechnet nur auf dem Gerät), Karte (OpenStreetMap, lädt erst beim Öffnen) und Verwalten (Prüfen, Dopplungen, Daten). Das Suchfeld filtert; ins Netz
+  geht der Text erst auf Knopfdruck oder mit Enter, wenn nichts passt. Als App installierbar (`manifest.webmanifest`, bewusst ohne Service Worker),
+  mit Kurzbefehlen (`?nah`, `?neu`) und als Ziel beim Teilen aus Google Maps; „Zurück“ führt zum Adressbuch. Ein Ort kann in
   mehreren Kategorien sein, sein Punkt hat dann mehrere Farben, aber nie zugleich in einer Kategorie und einer darunter: Es bleibt die untere (`dropUpperCats`, gilt auch für Import und Abgleich). Kategorien lassen sich beliebig tief unterordnen (Feld `parent`,
   Kreise löst `sanitizeStore` auf); der Filter auf eine Kategorie zeigt alles darunter mit, „ohne Unterkategorie“ nur, was direkt in ihr liegt. Oberkategorien lassen sich ein- und ausklappen (auch alle auf einmal),
   der Zustand bleibt auf dem Gerät. Anlegen über Suche (Adresse, Koordinaten, Plus Code, Google-Maps- oder OSM-Link), Tipp in
