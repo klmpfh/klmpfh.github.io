@@ -14,12 +14,12 @@
 <link rel="stylesheet" href="../assets/css/reset.css">
 <link rel="stylesheet" href="../assets/css/theme.css">
 <!-- ?v= immer zusammen mit ASSET_VERSION in sw.js ändern. -->
-<link rel="stylesheet" href="style.css?v=9">
-<script src="js/store.js?v=9" defer></script>
-<script src="js/app.js?v=9" defer></script>
+<link rel="stylesheet" href="style.css?v=11">
+<script src="js/store.js?v=11" defer></script>
+<script src="js/app.js?v=11" defer></script>
 </head>
 <body>
-<script src="../assets/js/nav.js?v=9"></script>
+<script src="../assets/js/nav.js?v=11"></script>
 
 <div class="container">
     <header class="app-header">
@@ -58,8 +58,8 @@
         <div class="form-grid">
             <div class="field wide">
                 <label for="fKunde">Kunde / Projekt</label>
-                <input type="text" id="fKunde" list="kundenListe" autocomplete="off" placeholder="z. B. Müller GmbH – Website">
-                <div class="chips" id="kundeChips"></div>
+                <input type="text" id="fKunde" autocomplete="off" placeholder="z. B. Müller GmbH – Website">
+                <div class="chips" id="kundeChips" role="group" aria-label="Projekt auswählen"></div>
             </div>
             <div class="field">
                 <label for="fOrt">Ort</label>
@@ -74,6 +74,21 @@
                     <button type="button" role="radio" data-status="intern">Intern</button>
                 </div>
                 <small class="field-hint">Intern = z. B. Buchhaltung, kommt nie in eine Rechnung.</small>
+            </div>
+            <div class="field wide">
+                <span class="label" id="fGeldLabel">Geld <span class="opt">– nur wenn es eine Rolle spielt</span></span>
+                <div class="seg" id="fGeld" role="radiogroup" aria-labelledby="fGeldLabel">
+                    <button type="button" role="radio" data-status="projekt">Wie Projekt</button>
+                    <button type="button" role="radio" data-status="keins">Nichts</button>
+                    <button type="button" role="radio" data-status="stunde">€/h</button>
+                    <button type="button" role="radio" data-status="pauschal">Pauschal</button>
+                </div>
+                <div class="money-row" id="fBetragRow" hidden>
+                    <input type="text" id="fBetrag" inputmode="decimal" autocomplete="off" maxlength="14" aria-label="Betrag in Euro">
+                    <span id="fBetragUnit"></span>
+                </div>
+                <small class="field-hint" id="fGeldHint"></small>
+                <button type="button" class="link-btn" id="fGeldProjekt"></button>
             </div>
             <div class="field wide">
                 <label for="fDetails">Details <span class="opt">– was gemacht wurde</span></label>
@@ -133,6 +148,7 @@
             <div>
                 <h3>Nach Kunde / Projekt</h3>
                 <table class="sum-table" id="byKunde"></table>
+                <button type="button" class="link-btn" id="btnProjekt">Geld je Projekt festlegen …</button>
             </div>
             <div>
                 <h3>Nach Ort</h3>
@@ -188,10 +204,21 @@
         </div>
     </section>
 
-    <!-- ---------- Daten & Handy ---------- -->
+    <!-- ---------- Einstellungen & Daten ---------- -->
     <section class="panel" aria-labelledby="dataTitle">
-        <h2 class="panel-title"><button type="button" class="collapse-toggle" data-panel="data" aria-expanded="true" aria-controls="dataBody" id="dataTitle"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Daten &amp; Handy</span><span class="collapse-summary" id="dataSummary"></span></button></h2>
+        <h2 class="panel-title"><button type="button" class="collapse-toggle" data-panel="data" aria-expanded="true" aria-controls="dataBody" id="dataTitle"><span class="chev" aria-hidden="true"></span><span class="collapse-label">Einstellungen &amp; Daten</span><span class="collapse-summary" id="dataSummary"></span></button></h2>
         <div class="panel-body" id="dataBody">
+        <h2 class="panel-title">Allgemein</h2>
+        <div class="field">
+            <label for="sSatz">Üblicher Stundensatz <span class="opt">– optional</span></label>
+            <div class="money-row">
+                <input type="text" id="sSatz" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="keiner" aria-describedby="sSatzHint">
+                <span>€ pro Stunde</span>
+            </div>
+            <small class="field-hint" id="sSatzHint">Vorlage: Wählst du bei „Geld“ €/h, steht dieser Betrag schon da und lässt sich ändern. Bereits Eingetragenes bleibt, wie es ist.</small>
+        </div>
+
+        <h2 class="panel-title section-gap">Daten</h2>
         <div class="button-row">
             <button type="button" class="btn btn-ghost" id="btnCsv">CSV für Excel (wie Liste „Einträge“ gefiltert)</button>
             <button type="button" class="btn btn-ghost" id="btnJson">Sicherung als JSON (alles)</button>
@@ -231,7 +258,6 @@
     </section>
 </div>
 
-<datalist id="kundenListe"></datalist>
 <datalist id="ortListe"></datalist>
 
 <!-- ---------- Eintrag bearbeiten / nachtragen ---------- -->
@@ -241,7 +267,8 @@
         <div class="form-grid">
             <div class="field wide">
                 <label for="dKunde">Kunde / Projekt</label>
-                <input type="text" id="dKunde" list="kundenListe" autocomplete="off">
+                <input type="text" id="dKunde" autocomplete="off">
+                <div class="chips" id="dKundeChips" role="group" aria-label="Projekt auswählen"></div>
             </div>
             <div class="field">
                 <label for="dOrt">Ort</label>
@@ -259,6 +286,21 @@
             <div class="field wide" id="dRechnungField">
                 <label for="dRechnung">Rechnung <span class="opt">– Nummer oder Notiz, optional</span></label>
                 <input type="text" id="dRechnung" autocomplete="off" placeholder="z. B. RE-2026-014">
+            </div>
+            <div class="field wide">
+                <span class="label" id="dGeldLabel">Geld <span class="opt">– nur wenn es eine Rolle spielt</span></span>
+                <div class="seg" id="dGeld" role="radiogroup" aria-labelledby="dGeldLabel">
+                    <button type="button" role="radio" data-status="projekt">Wie Projekt</button>
+                    <button type="button" role="radio" data-status="keins">Nichts</button>
+                    <button type="button" role="radio" data-status="stunde">€/h</button>
+                    <button type="button" role="radio" data-status="pauschal">Pauschal</button>
+                </div>
+                <div class="money-row" id="dBetragRow" hidden>
+                    <input type="text" id="dBetrag" inputmode="decimal" autocomplete="off" maxlength="14" aria-label="Betrag in Euro">
+                    <span id="dBetragUnit"></span>
+                </div>
+                <small class="field-hint" id="dGeldHint"></small>
+                <button type="button" class="link-btn" id="dGeldProjekt"></button>
             </div>
             <div class="field wide">
                 <label for="dDetails">Details</label>
@@ -285,6 +327,43 @@
             <button type="button" class="btn btn-danger-ghost" id="dDelete">Löschen</button>
             <span class="spacer"></span>
             <button type="button" class="btn btn-ghost" id="dCancel">Abbrechen</button>
+            <button type="submit" class="btn btn-primary">Speichern</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- ---------- Geld je Projekt ---------- -->
+<dialog id="projektDialog" aria-labelledby="projektTitle">
+    <form id="projektForm" novalidate>
+        <h2 id="projektTitle" tabindex="-1" autofocus>Geld für ein ganzes Projekt</h2>
+        <div class="form-grid">
+            <div class="field wide">
+                <label for="pKunde">Kunde / Projekt</label>
+                <input type="text" id="pKunde" autocomplete="off">
+                <div class="chips" id="pKundeChips" role="group" aria-label="Projekt auswählen"></div>
+            </div>
+            <div class="field wide">
+                <span class="label" id="pGeldLabel">Geld</span>
+                <div class="seg" id="pGeld" role="radiogroup" aria-labelledby="pGeldLabel">
+                    <button type="button" role="radio" data-status="keins">Nichts</button>
+                    <button type="button" role="radio" data-status="stunde">€/h</button>
+                    <button type="button" role="radio" data-status="pauschal">Pauschal</button>
+                </div>
+                <div class="money-row" id="pBetragRow" hidden>
+                    <input type="text" id="pBetrag" inputmode="decimal" autocomplete="off" maxlength="14" aria-label="Betrag in Euro">
+                    <span id="pBetragUnit"></span>
+                </div>
+                <small class="field-hint" id="pGeldHint"></small>
+            </div>
+            <label class="keep wide" id="pKeepRow" hidden>
+                <input type="checkbox" id="pKeep">
+                <span id="pKeepText"></span>
+            </label>
+        </div>
+        <p class="form-error" id="pError" role="alert"></p>
+        <div class="dialog-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" id="pCancel">Abbrechen</button>
             <button type="submit" class="btn btn-primary">Speichern</button>
         </div>
     </form>

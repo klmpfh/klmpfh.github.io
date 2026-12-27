@@ -152,7 +152,10 @@ relativ, über die eigene `src`-Angabe.
   leert „Reset“ die Angaben für den nächsten Start (Ort wieder „Zuhause“, mit Rückgängig). Die Kacheln lassen sich einklappen
   (bei der Uhr nur die Angaben; Zustand in localStorage „projektzeit-ui“), zugeklappt mit kurzer Zusammenfassung. Abrechnungsstatus
   mit Verlauf (jede Änderung mit Zeitpunkt): Intern (nie in eine Rechnung, z. B. Buchhaltung), Offen, Für Rechnung vorgesehen,
-  Abgerechnet (optional mit Rechnungsnummer; danach erledigt und standardmäßig ausgeblendet). Übersicht je Monat/Jahr/alles mit
+  Abgerechnet (optional mit Rechnungsnummer; danach erledigt und standardmäßig ausgeblendet). Geld ist freiwillig: €/h, pauschal oder nichts,
+  je Eintrag oder für ein ganzes Projekt hinterlegt (Stundensatz für alle Einträge ohne eigene Angabe, Pauschale einmal für das Projekt und
+  in Summen getrennt ausgewiesen; interne Zeit zählt nicht mit). Ein üblicher Stundensatz in den Einstellungen ist nur Vorlage: Er steht im Feld, sobald man €/h wählt. Gerechnet wird mit ganzen Minuten. Ändert sich der Satz eines Projekts, behält Abgerechnetes
+  den alten, die übrigen Einträge auf Wunsch auch. Projekte stehen überall, wo man sie eintragen kann, zur Schnellauswahl unter dem Feld. Übersicht je Monat/Jahr/alles mit
   Status- und Kundenfilter, gestapeltem Säulendiagramm Stunden je Tag/Monat nach Status (Tooltip, Tabellenansicht), Summen je Kunde
   und je Ort samt Arbeitstagen je Ort (Ort mit der meisten Zeit am Tag, z. B. für die Homeoffice-Pauschale). Die Liste „Einträge“
   hat einen eigenen Filter (Zeitraum, Status, Kunde, Suche in Details/Kunde/Ort/Rechnung), unabhängig von der Übersicht. Beide Filter

@@ -579,6 +579,71 @@ header p {
     color: var(--primary-strong);
 }
 
+.chip-more {
+    border-style: dashed;
+}
+
+/* Betrag unter dem Umschalter „Geld“ */
+.money-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.field .money-row input {
+    width: 130px;
+    text-align: right;
+}
+
+.money-row[hidden],
+.keep[hidden],
+.link-btn[hidden],
+.seg button[hidden] {
+    display: none;
+}
+
+.field-hint:empty {
+    display: none;
+}
+
+.link-btn {
+    margin-top: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--primary-strong);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.link-btn:focus-visible {
+    outline: 2px solid var(--primary-strong);
+    outline-offset: 2px;
+}
+
+.keep {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 13px;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.keep input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
+}
+
 /* Segment-Umschalter (Status) */
 .seg {
     display: flex;
@@ -904,6 +969,11 @@ header p {
     white-space: nowrap;
 }
 
+.sum-table .cell-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
 .sum-table .name {
     word-break: break-word;
 }
@@ -916,6 +986,17 @@ header p {
     color: var(--text-muted);
     text-align: center;
     padding: 14px 4px;
+}
+
+/* Mit Spalte „Betrag“ braucht der Name den Platz */
+.sum-table.has-geld .bar-cell {
+    width: 20%;
+}
+
+@media (max-width: 480px) {
+    .sum-table.has-geld .bar-cell {
+        display: none;
+    }
 }
 
 /* Dünner segmentierter Balken je Kunde (Anteile je Status) */
@@ -1210,6 +1291,15 @@ header p {
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    text-align: right;
+}
+
+.entry-cent {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
 }
 
 .badge {

@@ -34,7 +34,7 @@ var KLMPFH_BACKUP = (function () {
             return { app: 'klmpfh-meps', version: 1, exported: now, cats: list(d.cats), points: list(d.points), apart: d.apart || {} };
         } },
         { file: 'projektzeit', label: 'Projektzeit', key: 'projektzeit', build: function (d, now) {
-            return { app: 'projektzeit', version: 1, exportiert: now, entries: list(d.entries) };
+            return { app: 'projektzeit', version: 1, exportiert: now, entries: list(d.entries), projekte: d.projekte || [], stundensatz: (d.settings || {}).stundensatz || 0 };
         } },
         { file: 'wohnung', label: 'Wohnung', key: 'klmpfh-wohnung', build: function (d, now) {
             list(d.flats);

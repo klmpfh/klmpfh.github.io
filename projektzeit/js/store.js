@@ -7,11 +7,12 @@
  *   {
  *     version: 1,
  *     entries: [Eintrag],
- *     next: { kunde, ort, status, details },   Vorlage für den nächsten Start
- *     settings: { autostart, notify }
+ *     projekte: [{ name, geld, updated }],     Geld je Projekt (name = kunde der Einträge)
+ *     next: { kunde, ort, status, details, geld },   Vorlage für den nächsten Start
+ *     settings: { autostart, notify, stundensatz }   stundensatz: Vorlage in Euro, 0 = keine
  *   }
  * Eintrag:
- *   { id, kunde, details, ort, status, rechnung, verlauf, start, end,
+ *   { id, kunde, details, ort, status, rechnung, geld, verlauf, start, end,
  *     pausen: [{ start, end }], updated }
  *   start/end als ISO-Zeitstempel; end = null heißt: läuft gerade. Höchstens
  *   ein Eintrag läuft. Eine Pause mit end = null heißt: gerade in Pause (nur
@@ -22,6 +23,13 @@
  *   "abgerechnet" (steht in einer Rechnung – damit erledigt; Bezahlung spielt
  *   hier keine Rolle). rechnung = optionale Rechnungsnummer. verlauf =
  *   [{ status, at, rechnung? }], jede Statusänderung mit Zeitpunkt.
+ * Geld (freiwillig):
+ *   { art: "stunde" | "pauschal" | "keins", betrag } in Euro. Beim Eintrag heißt
+ *   null: wie beim Projekt hinterlegt (dort nichts = kein Betrag), "keins":
+ *   ausdrücklich ohne Betrag. betrag 0 = noch nicht eingetragen. Beim Projekt
+ *   gilt "stunde" für jeden seiner Einträge ohne eigene Angabe, "pauschal"
+ *   einmal für das ganze Projekt; null = nichts (bleibt mit updated stehen,
+ *   damit ein Import Gelöschtes nicht zurückbringt).
  * ========================================================================== */
 
 var PZ = window.PZ || (window.PZ = {});
@@ -99,16 +107,142 @@ PZ.fmtHours = function (ms) {
     return (Math.max(0, ms) / 3600000).toFixed(2).replace('.', ',');
 };
 
+/* ---------- Geld ---------- */
+
+/** Betrag zum Eintippen und Lesen: "80", "80,50", "1.200". */
+PZ.fmtBetrag = function (n) {
+    return n.toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+};
+
+/** Summe in Cent als "1.240,00 €". */
+PZ.fmtCent = function (cent) {
+    return (cent / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€';
+};
+
+/** "80", "80,50", "80.5", "1.200", "1.200,50 €" → Zahl größer 0, sonst NaN. */
+PZ.parseBetrag = function (text) {
+    var s = str(text).replace(/[\s€]/g, '');
+    if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replace(/\./g, '');
+    s = s.replace(',', '.');
+    var n = /^\d{1,8}(\.\d{1,2})?$/.test(s) ? Number(s) : NaN;
+    return n > 0 ? n : NaN;
+};
+
+/** Euro mit höchstens zwei Nachkommastellen, 0 bei allem Unbrauchbaren. */
+function normBetrag(v) {
+    var n = Number(v);
+    return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function normGeld(g) {
+    if (!g || ['stunde', 'pauschal', 'keins'].indexOf(g.art) === -1) return null;
+    return { art: g.art, betrag: g.art === 'keins' ? 0 : normBetrag(g.betrag) };
+}
+
+function normProjekt(p) {
+    var name = p && typeof p === 'object' ? str(p.name).trim() : '';
+    if (!name) return null;
+    var geld = normGeld(p.geld);
+    return { name: name, geld: geld && geld.betrag ? geld : null, updated: typeof p.updated === 'number' && isFinite(p.updated) ? p.updated : 0 };
+}
+
+PZ.sameGeld = function (a, b) {
+    return a && b ? a.art === b.art && a.betrag === b.betrag : !a && !b;
+};
+
+/** Kurz zum Lesen: "80 €/h", "200 € pauschal". */
+PZ.geldText = function (g) {
+    if (!g || g.art === 'keins') return '';
+    if (!g.betrag) return 'Betrag fehlt';
+    return PZ.fmtBetrag(g.betrag) + (g.art === 'stunde' ? '\u00a0€/h' : '\u00a0€ pauschal');
+};
+
+function findProjekt(state, name) {
+    return state.projekte.filter(function (p) { return p.name === name; })[0] || null;
+}
+
+/** Beim Projekt hinterlegtes Geld oder null. */
+PZ.projektGeld = function (state, name) {
+    var p = name ? findProjekt(state, name) : null;
+    return p ? p.geld : null;
+};
+
+/** Was für einen Eintrag gilt: null oder { art, betrag, projekt }. projekt = true
+ *  heißt vom Projekt übernommen; mit art "pauschal" steckt der Eintrag dann in der
+ *  Projektpauschale und hat selbst keinen Betrag. Interne Zeit zählt beim Projekt nicht. */
+PZ.geldOf = function (state, e) {
+    if (e.geld) return e.geld.art === 'keins' ? null : { art: e.geld.art, betrag: e.geld.betrag, projekt: false };
+    var g = e.status === 'intern' ? null : PZ.projektGeld(state, e.kunde);
+    return g ? { art: g.art, betrag: g.betrag, projekt: true } : null;
+};
+
+/** Betrag in Cent für so viel Arbeitszeit. Gerechnet wird mit ganzen Minuten, wie sie
+ *  auch angezeigt werden: 1:45 h zu 80 € sind genau 140 €. */
+PZ.centFor = function (geld, ms) {
+    if (!geld || !geld.betrag || geld.art === 'keins') return null;
+    if (geld.art === 'pauschal') return geld.projekt ? null : Math.round(geld.betrag * 100);
+    return Math.round(geld.betrag * 100 * Math.max(0, Math.floor(ms / 60000)) / 60);
+};
+
+/** Betrag eines Eintrags in Cent oder null. */
+PZ.cent = function (state, e, now) { return PZ.centFor(PZ.geldOf(state, e), PZ.netMs(e, now)); };
+
+/** Einträge, deren Betrag sich ändert, wenn beim Projekt statt des alten etwas anderes gilt. */
+function followers(state, name) {
+    return state.entries.filter(function (e) { return e.kunde === name && !e.geld && e.status !== 'intern'; });
+}
+
+/** Noch nicht abgerechnete Einträge, die beim Wechsel auf geld einen anderen Betrag bekämen. */
+PZ.affectedByProjekt = function (state, name, geld) {
+    var old = PZ.projektGeld(state, name);
+    if (!old || PZ.sameGeld(old, geld) || (old.art === 'pauschal' && !(geld && geld.art === 'stunde'))) return [];
+    return followers(state, name).filter(function (e) { return e.status !== 'abgerechnet'; });
+};
+
+/**
+ * Hinterlegt Geld für ein Projekt (null = nichts). Abgerechnete Einträge behalten
+ * dabei, was für sie galt, mit keep auch alle anderen bisherigen: Der alte Satz
+ * wird bei ihnen eingetragen. Rückgabe: geändert?
+ */
+PZ.setProjektGeld = function (state, name, geld, keep, t) {
+    var p = findProjekt(state, name);
+    var old = p ? p.geld : null;
+    geld = normGeld(geld);
+    if (geld && !geld.betrag) geld = null;
+    if (PZ.sameGeld(old, geld)) return false;
+    if (old && (old.art === 'stunde' || (geld && geld.art === 'stunde'))) {
+        followers(state, name).forEach(function (e) {
+            if (!keep && e.status !== 'abgerechnet') return;
+            e.geld = old.art === 'stunde' ? { art: 'stunde', betrag: old.betrag } : { art: 'keins', betrag: 0 };
+            e.updated = PZ.now();
+        });
+    }
+    if (!p) state.projekte.push(p = { name: name });
+    p.geld = geld;
+    p.updated = t || PZ.now();
+    return true;
+};
+
+/** Alle Projekte für die Schnellauswahl: zuletzt benutzte zuerst, dann nur angelegte. */
+PZ.projektNamen = function (state) {
+    var names = PZ.recentValues(state, 'kunde');
+    state.projekte.forEach(function (p) { if (p.geld && names.indexOf(p.name) === -1) names.push(p.name); });
+    return names;
+};
+
 /* ---------- Laden / Speichern ---------- */
 
 function emptyState() {
     return {
         version: 1,
         entries: [],
-        next: { kunde: '', ort: PZ.HOME, status: 'offen', details: '' },
-        settings: { autostart: true, notify: false }
+        projekte: [],
+        next: PZ.emptyNext(),
+        settings: { autostart: true, notify: false, stundensatz: 0 }
     };
 }
+
+PZ.emptyNext = function () { return { kunde: '', ort: PZ.HOME, status: 'offen', details: '', geld: null }; };
 
 function str(v) { return typeof v === 'string' ? v : (v == null ? '' : String(v)); }
 
@@ -152,6 +286,7 @@ PZ.normalizeEntry = function (e) {
         ort: str(e.ort).trim(),
         status: status,
         rechnung: status === 'abgerechnet' ? str(e.rechnung).trim() : '',
+        geld: normGeld(e.geld),
         verlauf: verlauf,
         start: start,
         end: end,
@@ -169,18 +304,23 @@ PZ.load = function () {
             if (data && Array.isArray(data.entries)) {
                 state.entries = data.entries.map(PZ.normalizeEntry).filter(Boolean);
             }
+            if (data && Array.isArray(data.projekte)) {
+                state.projekte = data.projekte.map(normProjekt).filter(Boolean);
+            }
             if (data && data.next) {
                 var ns = validStatus(data.next.status) || (data.next.intern ? 'intern' : 'offen');
                 state.next = {
                     kunde: str(data.next.kunde),
                     ort: str(data.next.ort),
                     status: ns === 'abgerechnet' ? 'offen' : ns,
-                    details: str(data.next.details)
+                    details: str(data.next.details),
+                    geld: normGeld(data.next.geld)
                 };
             }
             if (data && data.settings) {
                 state.settings.autostart = data.settings.autostart !== false;
                 state.settings.notify = !!data.settings.notify;
+                state.settings.stundensatz = normBetrag(data.settings.stundensatz);
             }
         }
     } catch (e) { /* kaputte Daten oder kein localStorage – leer starten */ }
@@ -275,6 +415,7 @@ PZ.start = function (state, t, fields) {
         ort: str(f.ort).trim(),
         status: status,
         rechnung: '',
+        geld: normGeld(f.geld),
         verlauf: [{ status: status, at: PZ.iso(t) }],
         start: PZ.iso(t),
         end: null,
@@ -282,7 +423,9 @@ PZ.start = function (state, t, fields) {
         updated: t
     };
     state.entries.push(entry);
+    // Details und eigener Betrag gehören nur zu diesem Eintrag
     state.next.details = '';
+    state.next.geld = null;
     return entry;
 };
 
@@ -307,6 +450,11 @@ PZ.resume = function (state, t) {
     return true;
 };
 
+/** Vorlage für den Start nach diesem Eintrag. */
+PZ.nextAfter = function (e) {
+    return { kunde: e.kunde, ort: e.ort, status: e.status === 'abgerechnet' ? 'offen' : e.status, details: '', geld: null };
+};
+
 /** Stoppt den laufenden Eintrag. In einer Pause endet er mit dem Pausenbeginn. */
 PZ.stop = function (state, t) {
     var r = PZ.running(state);
@@ -318,7 +466,7 @@ PZ.stop = function (state, t) {
     }
     r.end = PZ.iso(t);
     r.updated = PZ.now();
-    state.next = { kunde: r.kunde, ort: r.ort, status: r.status === 'abgerechnet' ? 'offen' : r.status, details: '' };
+    state.next = PZ.nextAfter(r);
     return r;
 };
 
@@ -440,6 +588,27 @@ PZ.chartBuckets = function (entries, mode, range, now) {
     return { unit: unit, buckets: buckets };
 };
 
+/** Geld zu einer Liste von Einträgen: { cent (null = nirgends ein Betrag), pauschalen } –
+ *  die Projektpauschalen stehen extra, sie lassen sich keinem Zeitraum zuordnen. */
+PZ.sumGeld = function (state, entries, now) {
+    var cent = null, pauschalen = [], seen = {};
+    entries.forEach(function (e) {
+        var g = PZ.geldOf(state, e);
+        var c = PZ.centFor(g, PZ.netMs(e, now));
+        if (c !== null) cent = (cent || 0) + c;
+        if (g && g.projekt && g.art === 'pauschal' && !seen['p ' + e.kunde]) {
+            seen['p ' + e.kunde] = true;
+            pauschalen.push({ name: e.kunde, cent: Math.round(g.betrag * 100) });
+        }
+    });
+    return { cent: cent, pauschalen: pauschalen };
+};
+
+/** Alle Arbeitszeit (auch außerhalb des Filters), die in der Pauschale eines Projekts steckt. */
+PZ.pauschalMs = function (state, name, now) {
+    return followers(state, name).reduce(function (sum, e) { return sum + PZ.netMs(e, now); }, 0);
+};
+
 /** Summen nach Kunde, nach Ort und Arbeitstage je Ort (Ort mit der meisten Zeit an dem Tag). */
 PZ.summarize = function (entries, now) {
     var total = 0;
@@ -450,8 +619,9 @@ PZ.summarize = function (entries, now) {
         total += net;
         byStatus[e.status] += net;
         var k = PZ.label(e);
-        byKunde[k] = byKunde[k] || { name: k, ms: 0, byStatus: emptyByStatus() };
+        byKunde[k] = byKunde[k] || { name: k, ms: 0, byStatus: emptyByStatus(), entries: [] };
         byKunde[k].ms += net;
+        byKunde[k].entries.push(e);
         byKunde[k].byStatus[e.status] += net;
         var o = e.ort || 'Ohne Ort';
         byOrt[o] = byOrt[o] || { name: o, ms: 0, days: 0 };
@@ -496,7 +666,9 @@ PZ.exportJson = function (state) {
         app: 'projektzeit',
         version: 1,
         exportiert: PZ.iso(PZ.now()),
-        entries: state.entries
+        entries: state.entries,
+        projekte: state.projekte,
+        stundensatz: state.settings.stundensatz
     }, null, 2);
 };
 
@@ -506,13 +678,15 @@ function csvCell(v) {
 }
 
 /** CSV für Excel (Semikolon, Dezimalkomma, BOM), älteste Einträge zuerst. */
-PZ.exportCsv = function (entries, now) {
-    var rows = [['Datum', 'Beginn', 'Ende', 'Pausen (Min.)', 'Dauer (h:mm)', 'Dauer (h)', 'Kunde / Projekt', 'Status', 'Rechnung', 'Ort', 'Details']];
+PZ.exportCsv = function (state, entries, now) {
+    var rows = [['Datum', 'Beginn', 'Ende', 'Pausen (Min.)', 'Dauer (h:mm)', 'Dauer (h)', 'Kunde / Projekt', 'Status', 'Rechnung', 'Ort', 'Details', 'Geld', 'Betrag (€)']];
     entries.slice().sort(function (a, b) { return PZ.ms(a.start) - PZ.ms(b.start); }).forEach(function (e) {
         var s = PZ.ms(e.start);
         var endMs = e.end ? PZ.ms(e.end) : null;
         var endText = endMs === null ? 'läuft' : (PZ.dayKey(endMs) !== PZ.dayKey(s) ? PZ.dayKey(endMs) + ' ' : '') + PZ.fmtTime(endMs);
         var net = PZ.netMs(e, now);
+        var geld = PZ.geldOf(state, e);
+        var cent = PZ.centFor(geld, net);
         rows.push([
             PZ.dayKey(s),
             PZ.fmtTime(s),
@@ -524,7 +698,9 @@ PZ.exportCsv = function (entries, now) {
             PZ.STATUS_LABEL[e.status],
             e.rechnung,
             e.ort,
-            e.details
+            e.details,
+            geld && geld.projekt && geld.art === 'pauschal' ? 'in Projektpauschale ' + PZ.fmtBetrag(geld.betrag) + ' €' : PZ.geldText(geld).replace('\u00a0', ' '),
+            cent === null ? '' : (cent / 100).toFixed(2).replace('.', ',')
         ]);
     });
     return '﻿' + rows.map(function (r) { return r.map(csvCell).join(';'); }).join('\r\n') + '\r\n';
@@ -534,14 +710,16 @@ PZ.exportCsv = function (entries, now) {
  * Fügt Einträge aus einer JSON-Datei hinzu. Gleiche id: die neuere Fassung
  * (updated) gewinnt. Ein laufender Eintrag aus der Datei wird nur übernommen,
  * wenn hier gerade nichts läuft.
- * Rückgabe: { added, updated, skipped } oder wirft Error mit Meldung.
+ * Beim Geld je Projekt gewinnt ebenso die neuere Angabe. Der übliche Stundensatz
+ * wird nur übernommen, wenn hier noch keiner steht.
+ * Rückgabe: { added, updated, skipped, projekte, stundensatz } oder wirft Error mit Meldung.
  */
 PZ.importJson = function (state, text) {
     var data;
     try { data = JSON.parse(text); } catch (e) { throw new Error('Die Datei ist kein gültiges JSON.'); }
     var list = Array.isArray(data) ? data : data && Array.isArray(data.entries) ? data.entries : null;
     if (!list) throw new Error('In der Datei stehen keine Einträge (erwartet: Export aus Projektzeit).');
-    var result = { added: 0, updated: 0, skipped: 0 };
+    var result = { added: 0, updated: 0, skipped: 0, projekte: 0, stundensatz: false };
     var byId = {};
     state.entries.forEach(function (e, i) { byId[e.id] = i; });
     list.forEach(function (raw) {
@@ -560,6 +738,15 @@ PZ.importJson = function (state, text) {
         }
     });
     fixRunning(state);
+    (Array.isArray(data.projekte) ? data.projekte : []).map(normProjekt).filter(Boolean).forEach(function (p) {
+        var here = findProjekt(state, p.name);
+        if (here && here.updated >= p.updated) return;
+        if (PZ.setProjektGeld(state, p.name, p.geld, false, p.updated)) result.projekte++;
+    });
+    if (!state.settings.stundensatz && normBetrag(data.stundensatz)) {
+        state.settings.stundensatz = normBetrag(data.stundensatz);
+        result.stundensatz = true;
+    }
     return result;
 };
 

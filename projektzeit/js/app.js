@@ -117,6 +117,7 @@
         setVal($('fOrt'), t.ort);
         setVal($('fDetails'), t.details);
         setSeg($('fStatus'), t.status);
+        fGeld.set(t.geld);
         $('btnReset').disabled = !r && nextIsEmpty();
         renderTimerSummary();
 
@@ -145,6 +146,8 @@
             var startMs = PZ.ms(r.start);
             var since = (PZ.dayKey(startMs) === PZ.dayKey(now) ? '' : PZ.fmtDate(startMs) + ' ') + PZ.fmtTime(startMs);
             var pauseText = r.pausen.length ? ' · Pausen ' + PZ.fmtDur(PZ.pauseMs(r, now)) : '';
+            var cent = PZ.cent(state, r, now);
+            if (cent !== null) pauseText += ' · ' + PZ.fmtCent(cent);
             $('clock').textContent = PZ.fmtClock(net);
             $('clockSub').textContent = p
                 ? 'Pause seit ' + PZ.fmtTime(PZ.ms(p.start)) + ' · Beginn ' + since + pauseText
@@ -152,6 +155,8 @@
             document.title = (p ? '⏸ ' : '▶ ') + PZ.fmtDur(net) + ' · Projektzeit';
             var live = document.querySelector('[data-live-dur]');
             if (live) live.textContent = PZ.fmtDur(net);
+            var liveCent = document.querySelector('[data-live-cent]');
+            if (liveCent && cent !== null) liveCent.textContent = PZ.fmtCent(cent);
         } else {
             $('clock').textContent = '0:00:00';
             var today = PZ.dayKey(now);
@@ -166,7 +171,7 @@
 
     function renderTimerSummary() {
         var t = target();
-        $('timerSummary').textContent = [t.kunde || 'ohne Kunde', t.ort, PZ.STATUS_SHORT[t.status]].filter(Boolean).join(' · ');
+        $('timerSummary').textContent = [t.kunde || 'ohne Kunde', t.ort, PZ.STATUS_SHORT[t.status], PZ.geldText(PZ.geldOf(state, t))].filter(Boolean).join(' · ');
     }
 
     function setSeg(group, value) {
@@ -192,7 +197,7 @@
         });
         group.addEventListener('keydown', function (ev) {
             if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(ev.key) === -1) return;
-            var buttons = Array.prototype.slice.call(group.querySelectorAll('button'));
+            var buttons = Array.prototype.slice.call(group.querySelectorAll('button:not([hidden])'));
             var i = buttons.indexOf(document.activeElement);
             if (i === -1) return;
             ev.preventDefault();
@@ -205,10 +210,7 @@
 
     function renderChips() {
         var t = target();
-        fillChips($('kundeChips'), PZ.recentValues(state, 'kunde').slice(0, 4), t.kunde, function (v) {
-            setField('kunde', v);
-            $('fKunde').value = v;
-        });
+        fProjekte.render();
         var orte = PZ.recentValues(state, 'ort');
         if (orte.indexOf(PZ.HOME) === -1) orte.unshift(PZ.HOME);
         fillChips($('ortChips'), orte.slice(0, 4), t.ort, function (v) {
@@ -229,6 +231,260 @@
         });
     }
 
+    /**
+     * Schnellauswahl der Projekte unter einem Eingabefeld: die zuletzt benutzten,
+     * auf Wunsch alle. Beim Tippen bleiben nur die passenden stehen.
+     * onPick() läuft, nachdem das Feld den gewählten Namen bekommen hat.
+     */
+    function projektAuswahl(input, box, onPick) {
+        var LIMIT = 6;
+        var typed = false, all = false;
+
+        function render() {
+            var names = PZ.projektNamen(state);
+            var q = typed ? input.value.trim().toLowerCase() : '';
+            if (q) names = names.filter(function (n) { return n.toLowerCase().indexOf(q) !== -1; });
+            var rest = names.length - LIMIT;
+            var shown = all || rest <= 1 ? names : names.slice(0, LIMIT);
+            var toggle = rest <= 1 ? '' : all ? 'weniger' : '+ ' + rest + ' weitere';
+            // Nur bei anderer Auswahl neu bauen, sonst ginge der Fokus verloren
+            var key = shown.concat(toggle).join('\u0001');
+            if (box.dataset.key !== key) {
+                box.dataset.key = key;
+                fillChips(box, shown, '', pick);
+                if (toggle) {
+                    var b = el('button', 'chip chip-more', toggle);
+                    b.type = 'button';
+                    b.setAttribute('aria-expanded', String(all));
+                    b.addEventListener('click', function () {
+                        all = !all;
+                        render();
+                        box.lastChild.focus();
+                    });
+                    box.appendChild(b);
+                }
+            }
+            Array.prototype.forEach.call(box.querySelectorAll('.chip:not(.chip-more)'), function (b) {
+                b.setAttribute('aria-pressed', String(b.title === input.value.trim()));
+            });
+        }
+
+        function pick(name) {
+            typed = false;
+            input.value = name;
+            onPick();
+            render();
+        }
+
+        input.addEventListener('input', function () { typed = true; render(); });
+        // Erst nach dem Klick auf einen Vorschlag, sonst verschwände der unter dem Finger
+        input.addEventListener('blur', function () { setTimeout(function () { typed = false; }, 500); });
+        return { render: render, reset: function () { typed = all = false; render(); } };
+    }
+
+    /* ---------- Geld ---------- */
+
+    var UNIT = { stunde: '€ pro Stunde', pauschal: '€ pauschal' };
+
+    /**
+     * Feld „Geld“ mit den Kennungen pre + Geld, BetragRow, Betrag, BetragUnit, GeldHint:
+     * Nichts, €/h oder pauschal, dazu „Wie Projekt“, wenn dort etwas hinterlegt ist.
+     * context() → { kunde, status }, hint(geld, projekt) → Text, onChange() nach jeder Eingabe.
+     */
+    function geldFeld(pre, context, hint, onChange) {
+        var seg = $(pre + 'Geld'), input = $(pre + 'Betrag'), byProjekt = seg.querySelector('[data-status="projekt"]');
+        var art = null;   // null = keine eigene Angabe
+        var filled = null;   // zu welcher Art der Betrag im Feld gehört
+
+        function projekt() {
+            var c = context();
+            return byProjekt && c.status !== 'intern' ? PZ.projektGeld(state, c.kunde) : null;
+        }
+
+        function get() {
+            if (!art) return null;
+            return { art: art, betrag: art === 'keins' ? 0 : PZ.parseBetrag(input.value) || 0 };
+        }
+
+        function refresh() {
+            var p = projekt();
+            if (byProjekt) {
+                byProjekt.hidden = !p;
+                byProjekt.textContent = 'Wie Projekt' + (p ? ' (' + PZ.geldText(p) + ')' : '');
+            }
+            setSeg(seg, art || (p ? 'projekt' : 'keins'));
+            $(pre + 'BetragRow').hidden = !UNIT[art];
+            $(pre + 'BetragUnit').textContent = UNIT[art] || '';
+            $(pre + 'GeldHint').textContent = hint(get(), p);
+        }
+
+        /** „€/h“ beginnt mit dem üblichen Stundensatz aus den Einstellungen. Als Pauschale ergibt der keinen Sinn. */
+        function template() {
+            var satz = state.settings.stundensatz;
+            if (satz && art === 'stunde' && (filled !== 'stunde' || !input.value.trim())) input.value = PZ.fmtBetrag(satz);
+            else if (satz && art === 'pauschal' && filled === 'stunde' && PZ.parseBetrag(input.value) === satz) input.value = '';
+            filled = art;
+        }
+
+        function changed() {
+            input.classList.toggle('invalid', !!input.value.trim() && !PZ.parseBetrag(input.value));
+            refresh();
+            onChange();
+        }
+
+        wireSeg(seg, function (value) {
+            art = UNIT[value] ? value : value === 'keins' && projekt() ? 'keins' : null;
+            if (UNIT[art]) template();
+            changed();
+        });
+        // Fehlt der Betrag noch, beim Antippen gleich ins Feld; mit Pfeiltasten geht es erst durch die Auswahl
+        seg.addEventListener('click', function () { if (UNIT[art] && !get().betrag) { input.focus(); input.select(); } });
+        input.addEventListener('input', changed);
+        input.addEventListener('change', function () {
+            var n = PZ.parseBetrag(input.value);
+            if (n) input.value = PZ.fmtBetrag(n);
+        });
+
+        return {
+            get: get,
+            refresh: refresh,
+            set: function (geld) {
+                art = geld ? geld.art : null;
+                filled = UNIT[art] ? art : null;
+                if (!isFocused(input)) {
+                    input.value = geld && geld.betrag ? PZ.fmtBetrag(geld.betrag) : '';
+                    input.classList.remove('invalid');
+                }
+                refresh();
+            },
+            /** Meldung, wenn €/h oder pauschal ohne brauchbaren Betrag gewählt ist. */
+            error: function () {
+                if (!UNIT[art] || get().betrag) return '';
+                input.classList.add('invalid');
+                return 'Bitte einen Betrag eintragen, z. B. 80 oder 80,50. Ohne Geld: „Nichts“ wählen.';
+            }
+        };
+    }
+
+    /** Erklärung unter dem Feld bei Uhr und Eintrag. */
+    function eintragHint(context) {
+        return function (geld, projekt) {
+            var c = context();
+            if (geld && geld.art !== 'keins') {
+                if (!geld.betrag) return 'Noch kein Betrag eingetragen.';
+                return 'Gilt nur für diesen Eintrag' + (projekt && projekt.art === 'pauschal' ? ', zusätzlich zur Projektpauschale.' : '.');
+            }
+            if (!geld && projekt) {
+                return projekt.art === 'stunde' ? 'Gilt für alle Einträge des Projekts ohne eigene Angabe.'
+                    : 'Einmal für das ganze Projekt, egal wie viele Einträge.';
+            }
+            return c.status === 'intern' && PZ.projektGeld(state, c.kunde) ? 'Interne Zeit zählt beim Geld des Projekts nicht mit.' : '';
+        };
+    }
+
+    function timerContext() { return target(); }
+    function dialogContext() { return { kunde: $('dKunde').value.trim(), status: segValue($('dStatus')) }; }
+
+    var fGeld = geldFeld('f', timerContext, function (geld, projekt) {
+        renderProjektLink('f', timerContext().kunde);
+        return eintragHint(timerContext)(geld, projekt);
+    }, function () {
+        var r = PZ.running(state), t = target(), geld = fGeld.get();
+        if (PZ.sameGeld(t.geld, geld)) return;
+        t.geld = geld;
+        if (r) r.updated = PZ.now();
+        persist();
+        scheduleRender();
+        renderTimerSummary();
+        updateClock();
+        $('btnReset').disabled = !r && nextIsEmpty();
+    });
+
+    var dGeld = geldFeld('d', dialogContext, function (geld, projekt) {
+        renderProjektLink('d', dialogContext().kunde);
+        return eintragHint(dialogContext)(geld, projekt);
+    }, updateDialogNet);
+
+    var pGeld = geldFeld('p', function () { return { kunde: '', status: '' }; }, function (geld) {
+        return !geld ? 'Für dieses Projekt ist kein Geld hinterlegt.'
+            : geld.art === 'stunde' ? 'Gilt für alle Einträge des Projekts ohne eigene Angabe, auch für die bisherigen.'
+            : 'Einmal für das ganze Projekt, egal wie viele Einträge. Einträge mit eigener Angabe kommen dazu.';
+    }, function () { pTouched = true; renderKeep(); });
+
+    function renderProjektLink(pre, kunde) {
+        var b = $(pre + 'GeldProjekt');
+        b.hidden = !kunde;
+        b.textContent = PZ.projektGeld(state, kunde) ? 'Geld für das ganze Projekt ändern …' : 'Für das ganze Projekt festlegen …';
+    }
+
+    var fProjekte = projektAuswahl($('fKunde'), $('kundeChips'), function () { setField('kunde', $('fKunde').value); });
+    var dProjekte = projektAuswahl($('dKunde'), $('dKundeChips'), function () { dGeld.refresh(); updateDialogNet(); });
+    var pProjekte = projektAuswahl($('pKunde'), $('pKundeChips'), loadProjekt);
+
+    /* Dialog: Geld für ein ganzes Projekt */
+
+    var projektSaved = null;
+    var pStored = null, pTouched = false;   // hinterlegtes Geld des gewählten Projekts; im Dialog schon etwas eingegeben?
+
+    /** vorschlag: Angabe aus dem Eintrag, von dem man kommt; onSaved(geld) nach dem Speichern. */
+    function openProjekt(kunde, vorschlag, onSaved) {
+        projektSaved = onSaved || null;
+        $('pKunde').value = kunde;
+        pStored = null;
+        pTouched = false;
+        pProjekte.reset();
+        loadProjekt();
+        if (vorschlag && vorschlag.betrag) { pGeld.set(vorschlag); renderKeep(); }
+        $('projektDialog').showModal();
+        if (!kunde && window.matchMedia('(pointer: fine)').matches) $('pKunde').focus();
+    }
+
+    /** Zeigt, was beim gewählten Projekt hinterlegt ist. Ein schon getippter Betrag bleibt
+     *  stehen, wenn man das Projekt erst danach auswählt. */
+    function loadProjekt() {
+        var geld = PZ.projektGeld(state, $('pKunde').value.trim());
+        if (geld || pStored || !pTouched) { pGeld.set(geld); pTouched = false; }
+        pStored = geld;
+        $('pKeep').checked = false;
+        renderKeep();
+    }
+
+    /** Ändert sich der Satz, dürfen bisherige Einträge den alten behalten. */
+    function renderKeep() {
+        var name = $('pKunde').value.trim(), old = PZ.projektGeld(state, name), geld = pGeld.get();
+        var n = geld && !geld.betrag ? 0 : PZ.affectedByProjekt(state, name, geld).length;
+        $('pKeepRow').hidden = !n;
+        if (n) $('pKeepText').textContent = old.art === 'stunde'
+            ? (n === 1 ? 'Der bisherige Eintrag behält ' : 'Die ' + n + ' bisherigen Einträge behalten ') + PZ.geldText(old) + '. Abgerechnetes behält seinen Betrag immer.'
+            : (n === 1 ? 'Der bisherige Eintrag bekommt' : 'Die ' + n + ' bisherigen Einträge bekommen') + ' den Stundensatz nicht. Abgerechnetes bekommt ihn nie.';
+        $('pError').textContent = '';
+    }
+
+    function saveProjekt(ev) {
+        ev.preventDefault();
+        var name = $('pKunde').value.trim();
+        var error = name ? pGeld.error() : 'Bitte ein Projekt auswählen oder eintragen.';
+        if (error) { $('pError').textContent = error; return; }
+        var before = clone({ projekte: state.projekte, entries: state.entries });
+        var geld = pGeld.get();
+        var changed = PZ.setProjektGeld(state, name, geld, !$('pKeepRow').hidden && $('pKeep').checked);
+        $('projektDialog').close();
+        if (projektSaved) projektSaved(geld);
+        if (!changed) return;
+        commit();
+        // Bei offenem Eintrag darunter wäre „Rückgängig“ nicht zu erreichen
+        toast(name + ': ' + (PZ.geldText(geld) || 'kein Geld hinterlegt') + '.', $('entryDialog').open ? '' : 'Rückgängig', function () {
+            state.projekte = before.projekte;
+            before.entries.forEach(function (e) {
+                var idx = findIndex(e.id);
+                if (idx === -1 || PZ.sameGeld(state.entries[idx].geld, e.geld)) return;
+                state.entries[idx].geld = e.geld;
+                state.entries[idx].updated = PZ.now();
+            });
+            commit();
+        });
+    }
+
     /** Ändert ein Feld beim laufenden Eintrag bzw. in der Vorlage. */
     function setField(field, value) {
         var r = PZ.running(state);
@@ -244,6 +500,7 @@
         $('btnReset').disabled = !r && nextIsEmpty();
         renderTimerSummary();
         if (field !== 'details') renderChips();
+        if (field === 'kunde') { fGeld.refresh(); updateClock(); }
     }
 
     function setTimerStatus(status) {
@@ -286,7 +543,8 @@
             kunde: removed.kunde,
             ort: removed.ort,
             status: removed.status === 'abgerechnet' ? 'offen' : removed.status,
-            details: removed.details
+            details: removed.details,
+            geld: removed.geld
         };
         commit();
         toast('Abgebrochen – nichts gespeichert.', 'Rückgängig', function () {
@@ -339,14 +597,14 @@
 
     function nextIsEmpty() {
         var n = state.next;
-        return !n.kunde && !n.details && n.ort === PZ.HOME && n.status === 'offen';
+        return !n.kunde && !n.details && !n.geld && n.ort === PZ.HOME && n.status === 'offen';
     }
 
     /** Angaben für den nächsten Start leeren (nur bei stehender Uhr). */
     function resetFields() {
         if (PZ.running(state) || nextIsEmpty()) return;
         var before = clone(state.next);
-        state.next = { kunde: '', ort: PZ.HOME, status: 'offen', details: '' };
+        state.next = PZ.emptyNext();
         commit();
         toast('Angaben zurückgesetzt.', 'Rückgängig', function () {
             if (PZ.running(state)) return;
@@ -423,9 +681,9 @@
         var entries = visibleEntries();
         var sum = PZ.summarize(entries, now);
         $('overviewSummary').textContent = periodText() + ' · ' + PZ.fmtDur(sum.total) + ' h';
-        renderTotals(sum);
+        renderTotals(sum, PZ.sumGeld(state, entries, now), entries, now);
         renderChart(entries, now);
-        renderByKunde(sum);
+        renderByKunde(sum, now);
         renderByOrt(sum);
     }
 
@@ -463,7 +721,8 @@
         entries.forEach(function (e) { total += PZ.netMs(e, now); });
         var count = entries.length + (entries.length === 1 ? ' Eintrag' : ' Einträge');
         $('entriesSummary').textContent = count;
-        $('listCount').textContent = count + ' · ' + PZ.fmtDur(total) + ' h';
+        var geld = PZ.sumGeld(state, entries, now);
+        $('listCount').textContent = count + ' · ' + PZ.fmtDur(total) + ' h' + (geld.cent === null ? '' : ' · ' + PZ.fmtCent(geld.cent));
         $('btnCsvList').disabled = !entries.length;
         renderBulk(entries, now);
         renderList(entries, now);
@@ -489,7 +748,6 @@
     }
 
     function renderDatalists() {
-        fillDatalist($('kundenListe'), PZ.recentValues(state, 'kunde'));
         var orte = PZ.recentValues(state, 'ort');
         if (orte.indexOf(PZ.HOME) === -1) orte.push(PZ.HOME);
         fillDatalist($('ortListe'), orte);
@@ -503,27 +761,47 @@
         list.dataset.key = key;
     }
 
-    function renderTotals(sum) {
+    function renderTotals(sum, geld, entries, now) {
         var box = $('totals');
         box.textContent = '';
-        box.appendChild(totalTile(null, 'Gesamt', sum.total, sum.dayCount + (sum.dayCount === 1 ? ' Arbeitstag' : ' Arbeitstage')));
+        box.appendChild(totalTile(null, 'Gesamt', PZ.fmtDur(sum.total) + ' h', sum.dayCount + (sum.dayCount === 1 ? ' Arbeitstag' : ' Arbeitstage')));
+        if (geld.cent !== null) box.appendChild(totalTile(null, 'Betrag', PZ.fmtCent(geld.cent), geld.pauschalen.length ? 'ohne Projektpauschalen' : 'aller Einträge'));
+        if (geld.pauschalen.length) {
+            var cent = geld.pauschalen.reduce(function (x, p) { return x + p.cent; }, 0);
+            box.appendChild(totalTile(null, geld.pauschalen.length === 1 ? 'Projektpauschale' : 'Projektpauschalen', PZ.fmtCent(cent),
+                geld.pauschalen.length === 1 ? geld.pauschalen[0].name : geld.pauschalen.length + ' Projekte'));
+        }
         PZ.STATUSES.forEach(function (s) {
-            if (sum.byStatus[s] > 0) box.appendChild(totalTile(s, PZ.STATUS_SHORT[s], sum.byStatus[s], PZ.fmtHours(sum.byStatus[s]) + ' h'));
+            if (sum.byStatus[s] <= 0) return;
+            var c = PZ.sumGeld(state, entries.filter(function (e) { return e.status === s; }), now).cent;
+            box.appendChild(totalTile(s, PZ.STATUS_SHORT[s], PZ.fmtDur(sum.byStatus[s]) + ' h', PZ.fmtHours(sum.byStatus[s]) + ' h' + (c === null ? '' : ' · ' + PZ.fmtCent(c))));
         });
     }
 
-    function totalTile(status, label, ms, sub) {
+    function totalTile(status, label, value, sub) {
         var tile = el('div', 'total');
         var l = el('div', 'total-label');
         if (status) l.appendChild(swatch(status));
         l.appendChild(document.createTextNode(label));
         tile.appendChild(l);
-        tile.appendChild(el('div', 'total-value', PZ.fmtDur(ms) + ' h'));
+        tile.appendChild(el('div', 'total-value', value));
         tile.appendChild(el('div', 'total-sub', sub));
         return tile;
     }
 
-    function renderByKunde(sum) {
+    /** Zelle „Betrag“: Summe der Einträge und, falls es eine gibt, die Projektpauschale. */
+    function geldCell(geld, now) {
+        var td = el('td', 'num', geld.cent === null ? '' : PZ.fmtCent(geld.cent));
+        geld.pauschalen.forEach(function (p) {
+            var ms = PZ.pauschalMs(state, p.name, now);
+            td.appendChild(el('div', null, (geld.cent === null ? '' : '+ ') + PZ.fmtCent(p.cent)));
+            td.appendChild(el('div', 'cell-sub', 'pauschal' + (ms >= 3600000 ? ', ≈ ' + PZ.fmtBetrag(Math.round(p.cent / 100 / (ms / 3600000))) + ' €/h' : '')));
+            td.title = 'Pauschale für das ganze Projekt, bisher ' + PZ.fmtDur(ms) + ' h Arbeit darin (alle Zeiträume)';
+        });
+        return td;
+    }
+
+    function renderByKunde(sum, now) {
         var table = $('byKunde');
         table.textContent = '';
         if (!sum.byKunde.length) {
@@ -534,15 +812,18 @@
             td0.textContent = 'Keine Einträge.';
             return;
         }
+        var gelder = sum.byKunde.map(function (k) { return PZ.sumGeld(state, k.entries, now); });
+        var withGeld = gelder.some(function (g) { return g.cent !== null || g.pauschalen.length; });
+        table.classList.toggle('has-geld', withGeld);
         var head = table.createTHead().insertRow();
-        ['Kunde / Projekt', 'Anteile je Status', 'Stunden'].forEach(function (t, i) {
-            var th = el('th', i === 2 ? 'num' : null, t);
+        ['Kunde / Projekt', 'Anteile je Status', 'Stunden'].concat(withGeld ? 'Betrag' : []).forEach(function (t, i) {
+            var th = el('th', i >= 2 ? 'num' : null, t);
             if (i === 1) th.className = 'bar-cell';
             head.appendChild(th);
         });
         var body = table.createTBody();
         var max = sum.byKunde[0].ms || 1;
-        sum.byKunde.forEach(function (k) {
+        sum.byKunde.forEach(function (k, i) {
             var tr = body.insertRow();
             tr.appendChild(el('td', 'name', k.name));
             var tdBar = el('td', 'bar-cell');
@@ -563,6 +844,7 @@
             tdBar.appendChild(bar);
             tr.appendChild(tdBar);
             tr.appendChild(el('td', 'num', PZ.fmtDur(k.ms)));
+            if (withGeld) tr.appendChild(geldCell(gelder[i], now));
         });
     }
 
@@ -839,8 +1121,11 @@
         var ms = 0, kunden = {};
         list.forEach(function (e) { ms += PZ.netMs(e, now); kunden[PZ.label(e)] = true; });
         var names = Object.keys(kunden);
+        var geld = PZ.sumGeld(state, list, now);
+        var geldText = (geld.cent === null ? '' : ', Betrag ' + PZ.fmtCent(geld.cent)) + (!geld.pauschalen.length ? '' : (geld.cent === null ? ', ' : ' und ') +
+            geld.pauschalen.map(function (p) { return 'Projektpauschale ' + PZ.fmtCent(p.cent) + ' (' + p.name + ')'; }).join(', '));
         bulkPending = list.map(function (e) { return e.id; });
-        var text = list.length + (list.length === 1 ? ' Eintrag' : ' Einträge') + ' mit zusammen ' + PZ.fmtDur(ms) + ' h (' + PZ.fmtHours(ms) + ' h) ' +
+        var text = list.length + (list.length === 1 ? ' Eintrag' : ' Einträge') + ' mit zusammen ' + PZ.fmtDur(ms) + ' h (' + PZ.fmtHours(ms) + ' h)' + geldText + ' ' +
             (names.length === 1 ? 'für ' + names[0] : 'für ' + names.length + ' verschiedene Kunden – zum Abrechnen einzelner Kunden die Liste unter „Kunde / Projekt“ filtern') +
             '. Danach sind sie erledigt und erscheinen nur noch, wenn beim Status „Abgerechnet“ angeklickt ist.';
         $('billText').textContent = text;
@@ -925,14 +1210,25 @@
         meta.appendChild(badge);
         if (e.ort) meta.appendChild(el('span', null, '📍 ' + e.ort));
         if (e.pausen.length) meta.appendChild(el('span', null, 'Pause ' + PZ.fmtDur(PZ.pauseMs(e, now))));
+        var geld = PZ.geldOf(state, e);
+        var cent = PZ.centFor(geld, PZ.netMs(e, now));
+        var geldText = !geld ? '' : geld.projekt && geld.art === 'pauschal' ? 'in Projektpauschale' : geld.art === 'pauschal' && geld.betrag ? 'pauschal' : PZ.geldText(geld);
+        if (geldText) meta.appendChild(el('span', null, geldText));
         main.appendChild(meta);
         if (e.details) main.appendChild(el('span', 'entry-details', e.details));
         row.appendChild(main);
 
-        var dur = el('span', 'entry-dur', PZ.fmtDur(PZ.netMs(e, now)));
+        var right = el('span', 'entry-dur');
+        var dur = el('span', null, PZ.fmtDur(PZ.netMs(e, now)));
         if (running) dur.setAttribute('data-live-dur', '');
-        row.appendChild(dur);
-        row.setAttribute('aria-label', PZ.label(e) + ', ' + PZ.fmtDate(s) + ' ' + PZ.fmtTime(s) + ' bis ' + endText + ', ' + PZ.fmtDur(PZ.netMs(e, now)) + ' Stunden, ' + PZ.STATUS_LABEL[e.status] + '. Bearbeiten');
+        right.appendChild(dur);
+        if (cent !== null) {
+            var amount = el('span', 'entry-cent', PZ.fmtCent(cent));
+            if (running) amount.setAttribute('data-live-cent', '');
+            right.appendChild(amount);
+        }
+        row.appendChild(right);
+        row.setAttribute('aria-label', PZ.label(e) + ', ' + PZ.fmtDate(s) + ' ' + PZ.fmtTime(s) + ' bis ' + endText + ', ' + PZ.fmtDur(PZ.netMs(e, now)) + ' Stunden, ' + (cent === null ? '' : PZ.fmtCent(cent) + ', ') + PZ.STATUS_LABEL[e.status] + '. Bearbeiten');
         row.addEventListener('click', function () { openDialog(e.id); });
         return row;
     }
@@ -954,7 +1250,7 @@
         $('dialogTitle').textContent = e ? 'Eintrag bearbeiten' : 'Eintrag nachtragen';
         var now = PZ.now();
         var src = e || {
-            kunde: state.next.kunde, ort: state.next.ort, status: state.next.status, details: '', rechnung: '',
+            kunde: state.next.kunde, ort: state.next.ort, status: state.next.status, details: '', rechnung: '', geld: null,
             start: PZ.iso(roundTo(now, 15) - 3600000), end: PZ.iso(roundTo(now, 15)), pausen: [], verlauf: []
         };
         $('dKunde').value = src.kunde;
@@ -962,6 +1258,8 @@
         $('dDetails').value = src.details;
         $('dRechnung').value = src.rechnung || '';
         setSeg($('dStatus'), src.status);
+        dGeld.set(src.geld);
+        dProjekte.reset();
         $('dStart').value = PZ.toLocalInput(PZ.ms(src.start));
         $('dEnd').value = src.end ? PZ.toLocalInput(PZ.ms(src.end)) : '';
         $('dEndOpt').textContent = running ? '– leer lassen, solange die Uhr läuft' : '';
@@ -1092,14 +1390,17 @@
 
     function updateDialogNet() {
         var res = parseDialog();
-        $('dNet').textContent = res.error ? '' : 'Arbeitszeit ohne Pausen: ' + PZ.fmtDur(res.data.net) + ' h (' + PZ.fmtHours(res.data.net) + ' h)';
+        var c = dialogContext();
+        var cent = res.error ? null : PZ.centFor(PZ.geldOf(state, { kunde: c.kunde, status: c.status, geld: dGeld.get() }), res.data.net);
+        $('dNet').textContent = res.error ? '' : 'Arbeitszeit ohne Pausen: ' + PZ.fmtDur(res.data.net) + ' h (' + PZ.fmtHours(res.data.net) + ' h)' + (cent === null ? '' : ' · ' + PZ.fmtCent(cent));
         if (!res.error) $('dError').textContent = '';
     }
 
     function saveDialog(ev) {
         ev.preventDefault();
         var res = parseDialog();
-        if (res.error) { $('dError').textContent = res.error; return; }
+        var error = res.error || dGeld.error();
+        if (error) { $('dError').textContent = error; return; }
         var d = res.data;
         var now = PZ.now();
         var status = segValue($('dStatus')) || 'offen';
@@ -1114,13 +1415,14 @@
         entry.kunde = $('dKunde').value.trim();
         entry.ort = $('dOrt').value.trim();
         entry.details = $('dDetails').value;
+        entry.geld = dGeld.get();
         entry.start = PZ.iso(d.start);
         entry.end = d.end === null ? null : PZ.iso(d.end);
         entry.pausen = d.pausen.map(function (p) { return { start: PZ.iso(p.start), end: p.end === null ? null : PZ.iso(p.end) }; });
         PZ.setStatus(entry, status, $('dRechnung').value, now);
         entry.updated = now;
         if (d.isRunning && entry.end) {
-            state.next = { kunde: entry.kunde, ort: entry.ort, status: entry.status === 'abgerechnet' ? 'offen' : entry.status, details: '' };
+            state.next = PZ.nextAfter(entry);
         }
         $('entryDialog').close();
         commit();
@@ -1167,7 +1469,7 @@
         var d = new Date(lview.anchor);
         var period = lview.mode === 'month' ? d.getFullYear() + '-' + PZ.pad(d.getMonth() + 1) : lview.mode === 'year' ? String(d.getFullYear()) : 'alle';
         var name = 'projektzeit-' + period + (lview.kunde ? '-' + slug(lview.kunde) : '') + (lview.statusFilter.length < PZ.STATUSES.length ? '-' + lview.statusFilter.join('-') : '') + '.csv';
-        download(name, PZ.exportCsv(entries, PZ.now()), 'text/csv;charset=utf-8');
+        download(name, PZ.exportCsv(state, entries, PZ.now()), 'text/csv;charset=utf-8');
     }
 
     function exportJson() {
@@ -1182,6 +1484,8 @@
                 commit();
                 var parts = [res.added + ' neu', res.updated + ' aktualisiert'];
                 if (res.skipped) parts.push(res.skipped + ' übersprungen');
+                if (res.stundensatz) parts.push('üblicher Stundensatz');
+                if (res.projekte) parts.push('Geld für ' + res.projekte + (res.projekte === 1 ? ' Projekt' : ' Projekte'));
                 toast('Import: ' + parts.join(', ') + '.');
             } catch (err) {
                 toast(err.message || 'Import fehlgeschlagen.');
@@ -1369,7 +1673,15 @@
         renderOverview();
         renderStartLink();
         $('sAutostart').checked = state.settings.autostart;
+        if (!isFocused($('sSatz'))) showSatz();
         renderNotifyHint();
+    }
+
+    /** Üblicher Stundensatz in den Einstellungen. */
+    function showSatz() {
+        var satz = state.settings.stundensatz;
+        $('sSatz').value = satz ? PZ.fmtBetrag(satz) : '';
+        $('sSatz').classList.remove('invalid');
     }
 
     /* ---------- Einklappbare Kacheln ---------- */
@@ -1533,7 +1845,28 @@
         $('dCancel').addEventListener('click', function () { $('entryDialog').close(); });
         $('dDelete').addEventListener('click', deleteFromDialog);
         $('dAddPause').addEventListener('click', function () { addPauseRow('', '').focus(); updateDialogNet(); });
-        wireSeg($('dStatus'), updateRechnungField);
+        wireSeg($('dStatus'), function () { updateRechnungField(); dGeld.refresh(); updateDialogNet(); });
+        $('dKunde').addEventListener('input', function () { dGeld.refresh(); });
+
+        // Geld je Projekt
+        $('fGeldProjekt').addEventListener('click', function () {
+            openProjekt(target().kunde.trim(), fGeld.get(), function (geld) {
+                // Was eben für den Eintrag dastand, gilt jetzt für das Projekt
+                var t = target();
+                if (t.geld && PZ.sameGeld(t.geld, geld)) t.geld = null;
+                commit();
+            });
+        });
+        $('dGeldProjekt').addEventListener('click', function () {
+            openProjekt(dialogContext().kunde, dGeld.get(), function (geld) {
+                dGeld.set(PZ.sameGeld(dGeld.get(), geld) ? null : dGeld.get());
+                updateDialogNet();
+            });
+        });
+        $('btnProjekt').addEventListener('click', function () { openProjekt('', null); });
+        $('pKunde').addEventListener('input', loadProjekt);
+        $('projektForm').addEventListener('submit', saveProjekt);
+        $('pCancel').addEventListener('click', function () { $('projektDialog').close(); });
 
         // Daten
         $('btnCsv').addEventListener('click', exportCsv);
@@ -1542,6 +1875,19 @@
         $('importFile').addEventListener('change', function () {
             if (this.files[0]) importFile(this.files[0]);
             this.value = '';
+        });
+
+        // Üblicher Stundensatz: leer = keine Vorlage, Unlesbares wird nicht gespeichert
+        $('sSatz').addEventListener('input', function () {
+            var n = this.value.trim() ? PZ.parseBetrag(this.value) : 0;
+            this.classList.toggle('invalid', isNaN(n));
+            if (isNaN(n)) return;
+            state.settings.stundensatz = n;
+            persist();
+        });
+        $('sSatz').addEventListener('change', function () {
+            if (this.classList.contains('invalid')) toast('Bitte einen Betrag eintragen, z. B. 80 oder 80,50.');
+            showSatz();
         });
 
         // Handy
