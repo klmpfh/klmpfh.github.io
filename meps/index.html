@@ -13,22 +13,22 @@
     <link rel="stylesheet" href="../assets/css/reset.css">
     <link rel="stylesheet" href="../assets/css/theme.css">
     <link rel="stylesheet" href="../wohnung/vendor/leaflet.css">
-    <link rel="stylesheet" href="style.css?v=1.8">
+    <link rel="stylesheet" href="style.css?v=1.9">
     <!-- ?v= immer zusammen mit den Versionsnummern unten ändern: Sonst läuft die neue Seite mit alten Dateien aus dem Browser-Cache. -->
     <!-- Klassische Skripte (keine ES-Module), damit die Seite auch per file:// läuft; Reihenfolge ist wichtig, main.js zuletzt. -->
     <script src="../wohnung/vendor/leaflet.js" defer></script>
-    <script src="../assets/js/sync-core.js?v=1.8" defer></script>
-    <script src="../assets/js/transfer.js?v=1.8" defer></script>
-    <script src="js/state.js?v=1.8" defer></script>
-    <script src="js/sync.js?v=1.8" defer></script>
-    <script src="js/geo.js?v=1.8" defer></script>
-    <script src="js/dupes.js?v=1.8" defer></script>
-    <script src="js/importer.js?v=1.8" defer></script>
-    <script src="js/dialog.js?v=1.8" defer></script>
-    <script src="js/map.js?v=1.8" defer></script>
-    <script src="js/editor.js?v=1.8" defer></script>
-    <script src="js/transfer.js?v=1.8" defer></script>
-    <script src="js/main.js?v=1.8" defer></script>
+    <script src="../assets/js/sync-core.js?v=1.9" defer></script>
+    <script src="../assets/js/transfer.js?v=1.9" defer></script>
+    <script src="js/state.js?v=1.9" defer></script>
+    <script src="js/sync.js?v=1.9" defer></script>
+    <script src="js/geo.js?v=1.9" defer></script>
+    <script src="js/dupes.js?v=1.9" defer></script>
+    <script src="js/importer.js?v=1.9" defer></script>
+    <script src="js/dialog.js?v=1.9" defer></script>
+    <script src="js/map.js?v=1.9" defer></script>
+    <script src="js/editor.js?v=1.9" defer></script>
+    <script src="js/transfer.js?v=1.9" defer></script>
+    <script src="js/main.js?v=1.9" defer></script>
 </head>
 <body>
 <script src="../assets/js/nav.js"></script>
@@ -50,7 +50,7 @@
         <aside class="side" data-on="book near map">
             <div class="search">
                 <form id="searchForm" class="inline" role="search">
-                    <input type="search" id="query" enterkeyhint="search" autocomplete="off" aria-label="Orte durchsuchen oder neue Adresse, Link oder Koordinaten eingeben" placeholder="Name, Adresse oder Link">
+                    <input type="search" id="query" enterkeyhint="search" autocomplete="off" aria-label="Neuen Ort finden: Adresse, Name, Link oder Koordinaten" placeholder="Neue Adresse oder Link">
                     <button type="button" class="btn btn-primary" id="btnNew">+ Neu</button>
                 </form>
                 <button type="button" class="btn btn-link btn-net" id="btnNet" hidden></button>
@@ -74,6 +74,13 @@
         </aside>
 
         <main class="main">
+            <div class="find" data-on="book near map" role="search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+                <input type="search" id="find" enterkeyhint="search" autocomplete="off" aria-label="Im Adressbuch suchen: Name, Beschreibung oder Adresse" title="Sucht in Name, Beschreibung und Adresse" placeholder="Im Adressbuch suchen">
+                <p id="findStatus" class="hint" role="status"></p>
+                <button type="button" class="btn btn-link btn-net" id="btnFindNet" hidden></button>
+            </div>
+
             <section class="panel" data-on="book">
                 <div class="panel-head">
                     <h2 class="panel-title" id="listTitle">Orte</h2>
@@ -165,7 +172,7 @@
                     </ol>
                     <p>Zu den Listen gibt Google keine Koordinaten heraus. Die Seite leitet die Lage aus dem Link ab, manchmal ein paar Kilometer daneben, und kann sie danach über den Namen verbessern.</p>
                 </details>
-                <p class="hint">Deine Orte liegen nur in diesem Browser. Beim Filtern und bei „In der Nähe“ verlässt nichts das Gerät. Das Kartenbild kommt von OpenStreetMap, der Server sieht den Ausschnitt. Was du im Netz suchst und die Position neuer Orte gehen an den Suchdienst Photon (komoot). Google-Kurzlinks (maps.app.goo.gl) löst der Messdienst Globalping auf, er bekommt dabei den Link.</p>
+                <p class="hint">Deine Orte liegen nur in diesem Browser. Beim Suchen im Adressbuch, beim Filtern und bei „In der Nähe“ verlässt nichts das Gerät. Das Kartenbild kommt von OpenStreetMap, auch das kleine beim Öffnen eines Orts; der Server sieht den Ausschnitt. Was du im Netz suchst und die Position neuer Orte gehen an den Suchdienst Photon (komoot). Google-Kurzlinks (maps.app.goo.gl) löst der Messdienst Globalping auf, er bekommt dabei den Link.</p>
             </section>
             </div>
         </main>

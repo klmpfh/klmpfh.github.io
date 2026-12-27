@@ -239,17 +239,38 @@ const MAP = (() => {
         show(c.at, body, 6);
     }
 
-    /* ── Kleine Karte im Formular ── */
+    /* ── Kleine Karten: im Formular und beim geöffneten Ort ── */
+
+    function smallMap(target, options) {
+        const small = L.map(target, Object.assign({ zoomControl: false }, options));
+        small.attributionControl.setPrefix(false);
+        L.control.zoom({ zoomInTitle: 'Näher heran', zoomOutTitle: 'Weiter weg' }).addTo(small);
+        L.tileLayer(TILES, { maxZoom: 19, maxNativeZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>' }).addTo(small);
+        return small;
+    }
+
+    function pinIcon(rough) {
+        return L.divIcon({ className: 'pin' + (rough ? ' is-rough' : ''), html: '<span></span>', iconSize: [28, 34], iconAnchor: [14, 34] });
+    }
+
+    /** Karte zum Ansehen: Zoomen geht, Verschieben nicht, der Ort bleibt immer in der Mitte.
+     *  Wischen scrollt deshalb wie sonst auch. Liefert die Funktion zum Aufräumen. */
+    function view(target, at) {
+        if (typeof L === 'undefined') { target.hidden = true; return () => {}; }
+        const small = smallMap(target, { dragging: false, keyboard: false, boxZoom: false, scrollWheelZoom: 'center', doubleClickZoom: 'center', touchZoom: 'center' });
+        small.setView([at[0], at[1]], at[2] ? 14 : 16, { animate: false });
+        L.marker([at[0], at[1]], { interactive: false, keyboard: false, icon: pinIcon(at[2]) }).addTo(small);
+        const sizes = new ResizeObserver(() => small.invalidateSize({ pan: false }).setView([at[0], at[1]], small.getZoom(), { animate: false }));
+        sizes.observe(target);
+        return () => { sizes.disconnect(); small.remove(); };
+    }
 
     /** Karte mit einem verschiebbaren Punkt. onPick(Position) bei Tipp oder Ziehen.
      *  set(Position|null) setzt den Punkt von außen. */
     function mini(target, onPick) {
         if (typeof L === 'undefined') { target.hidden = true; return { set() {}, remove() {} }; }
-        const small = L.map(target, { zoomControl: false });
-        small.attributionControl.setPrefix(false);
-        L.control.zoom({ zoomInTitle: 'Näher heran', zoomOutTitle: 'Weiter weg' }).addTo(small);
-        L.tileLayer(TILES, { maxZoom: 19, maxNativeZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>' }).addTo(small);
-        const pin = L.marker([0, 0], { draggable: true, keyboard: false, icon: L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [28, 34], iconAnchor: [14, 34] }) });
+        const small = smallMap(target);
+        const pin = L.marker([0, 0], { draggable: true, keyboard: false, icon: pinIcon(false) });
         const picked = p => { p = p.wrap(); onPick(makeAt(p.lat, p.lng)); };
         small.on('click', e => picked(e.latlng));
         pin.on('dragend', () => picked(pin.getLatLng()));
@@ -339,7 +360,7 @@ const MAP = (() => {
     }
 
     return {
-        reveal, draw, fit, focus, candidate, mini, links, facts, showGroup, clearExtras, locate, stopLocate, around,
+        reveal, draw, fit, focus, candidate, mini, view, links, facts, showGroup, clearExtras, locate, stopLocate, around,
         here: () => me && me.at,
         locating: () => watchId !== null,
         /** Mitte des Ausschnitts, wenn er klein genug ist, um eine Suche einzugrenzen. */

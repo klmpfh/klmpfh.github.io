@@ -96,7 +96,7 @@ header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .main { min-width: 0; }
 
 .map-side { display: flex; flex-direction: column; gap: 10px; }
-.map-frame { position: relative; height: calc(100vh - var(--theme-nav-height) - 240px); min-height: 380px; }
+.map-frame { position: relative; height: calc(100vh - var(--theme-nav-height) - 294px); min-height: 340px; }
 
 #map {
     height: 100%;
@@ -130,7 +130,7 @@ header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
     .tabs button { flex: 1 1 0; min-width: 0; min-height: 52px; flex-direction: column; gap: 2px; padding: 4px 2px; font-size: 11.5px; }
     .tabs svg { width: 22px; height: 22px; }
     /* svh: Höhe bei eingeblendeter Adressleiste, sonst springt die Karte beim Scrollen. */
-    .map-frame { height: calc(100vh - 330px); height: calc(100svh - var(--theme-nav-height) - 270px); min-height: 260px; }
+    .map-frame { height: calc(100vh - 384px); height: calc(100svh - var(--theme-nav-height) - 324px); min-height: 260px; }
 }
 
 .panel {
@@ -335,6 +335,12 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .search > .hint { margin-top: 6px; }
 .search input { background: var(--surface); }
 
+/* Suche im Adressbuch, direkt über der Liste */
+.find { position: relative; margin-bottom: 14px; }
+.find > svg { position: absolute; left: 12px; top: 11px; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.find input { padding-left: 38px; background: var(--surface); }
+.find > .hint { margin-top: 6px; }
+
 .hits { list-style: none; }
 
 .hits button {
@@ -385,7 +391,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 :is(#map, .mini-map) a.leaflet-popup-close-button { color: var(--muted); }
 
 .map-popup, .entry { display: flex; flex-direction: column; gap: 7px; overflow-wrap: anywhere; }
-.entry { gap: 10px; margin-top: 10px; }
+.entry { gap: 10px; margin-top: 10px; outline: none; }
 .entry .actions { margin-top: 4px; }
 .entry a:not(.btn) { color: var(--primary-strong); }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -429,6 +435,9 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
     font: inherit;
     cursor: crosshair;
 }
+
+/* … und beim geöffneten Ort, nur zum Ansehen und Zoomen */
+.mini-map.is-view { height: 200px; flex: none; cursor: default; }
 
 .pin span {   /* gedreht wird innen, die Lage des Punkts setzt Leaflet per transform */
     display: block;
@@ -515,6 +524,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .place .dot { margin-top: 2px; }
 .place-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .place-text span { display: block; font-size: 12px; }
+.place-text .found { font-style: italic; }
 .far { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 #checkText { margin-bottom: 4px; }

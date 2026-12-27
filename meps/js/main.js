@@ -74,7 +74,8 @@ function applyPage(name) {
 /* ── Filter ── */
 
 /** Gewählte Kategorie zählt mit allem, was darunter liegt. Bei „ohne Unterkategorie“
- *  zählt nur, was in der Kategorie selbst liegt und in keiner darunter. */
+ *  zählt nur, was in der Kategorie selbst liegt und in keiner darunter.
+ *  words: Wörter aus dem Suchfeld, jedes muss in Name, Beschreibung oder Adresse stehen. */
 function filterIds() {
     const ids = new Set(), only = [];
     ui.filter.forEach(id => {
@@ -83,23 +84,29 @@ function filterIds() {
         else if (id === NO_CAT) ids.add(NO_CAT);
         else catTree(id).forEach(x => ids.add(x));
     });
-    return { ids, only };
+    return { ids, only, words: foldText($('find').value).split(' ').filter(Boolean) };
 }
 
 function isVisible(p, f) {
+    f = f || filterIds();
     if (ui.filter.length) {
-        f = f || filterIds();
         const own = Object.keys(p.cats);
         const hit = own.length ? own.some(id => f.ids.has(id)) || f.only.some(o => p.cats[o.id] && !o.below.some(id => p.cats[id]))
             : f.ids.has(NO_CAT);
         if (!hit) return false;
     }
-    const typed = $('query').value;
-    const words = norm(typed).split(' ').filter(Boolean);
-    // Ein Link oder Koordinaten sind kein Suchwort, daraus wird ein neuer Ort.
-    if (!words.length || GEO.readable(typed)) return true;
-    const text = norm([p.title, p.address, p.desc].join(' '));
-    return words.every(w => text.includes(w));
+    if (!f.words.length) return true;
+    const text = foldText([p.title, p.address, p.desc].join(' '));
+    return f.words.every(w => text.includes(w));
+}
+
+/** Steht ein Suchwort nur in der Beschreibung, die Stelle daraus, sonst ''. */
+function descHit(p, words) {
+    const seen = foldText(titleOf(p) + ' ' + p.address), word = words.find(w => !seen.includes(w));
+    const line = word && p.desc.split('\n').map(l => l.trim()).find(l => foldText(l).includes(word));
+    if (!line) return '';
+    const from = Math.max(0, foldText(line).indexOf(word) - 30), to = from + 100;
+    return (from ? '… ' : '') + line.slice(from, to).trim() + (to < line.length ? ' …' : '');
 }
 
 function visiblePoints() {
@@ -109,7 +116,7 @@ function visiblePoints() {
 
 function resetFilter() {
     ui.filter = [];
-    $('query').value = '';
+    $('find').value = '';
     saveUi();
     renderPlaces();
 }
@@ -205,9 +212,9 @@ function letterOf(name) {
 /** Kategorien und die sichtbare Ansicht neu zeichnen. */
 function renderPlaces() {
     renderChips();
-    renderNet();
     if (page === 'manage') return;
     const list = visiblePoints();
+    renderFind(list.length);
     if (page === 'map') {
         MAP.draw(list);
         $('btnFit').disabled = !list.some(p => p.at);
@@ -215,7 +222,17 @@ function renderPlaces() {
     else renderBook(list);
 }
 
+/** Unter dem Suchfeld: wie viel gefunden ist, und bei nichts der Weg zur Suche im Netz. */
+function renderFind(n) {
+    const text = $('find').value.trim();
+    $('findStatus').textContent = !text ? '' : n ? n.toLocaleString('de-DE') + ' Treffer'
+        : 'Nichts gefunden' + (ui.filter.length ? ' in den gewählten Kategorien.' : '.');
+    $('btnFindNet').hidden = !text || n > 0;
+    $('btnFindNet').textContent = netLabel(text);
+}
+
 function renderBook(list) {
+    const words = filterIds().words;
     const rows = list.map(p => { const name = titleOf(p); return { p, name, letter: letterOf(name) }; });
     const byLetter = (a, b) => a.letter === b.letter ? 0 : a.letter === '#' ? -1 : b.letter === '#' ? 1 : a.letter < b.letter ? -1 : 1;
     const byName = (a, b) => byLetter(a, b) || collate(a.name, b.name), az = ui.sort === 'name';
@@ -234,11 +251,12 @@ function renderBook(list) {
             part.appendChild(ul = el('ul', 'places'));
             box.appendChild(part);
         }
-        ul.appendChild(listItem(r.p));
+        ul.appendChild(listItem(r.p, null, words));
     });
     $('btnMore').hidden = rows.length <= listLimit;
     $('listEmpty').hidden = rows.length > 0;
-    $('listEmpty').textContent = store.points.length ? 'Kein Ort passt zum Filter.'
+    $('listEmpty').textContent = words.length ? ''   // steht schon unter dem Suchfeld
+        : store.points.length ? 'Kein Ort passt zum Filter.'
         : 'Noch keine Orte. Lege oben mit „+ Neu“ einen an, füge einen Link aus Google Maps ein oder hole deine gespeicherten Orte unter „Verwalten“.';
 
     // Leiste zum Springen, erst wenn sich das lohnt
@@ -257,13 +275,15 @@ function renderBook(list) {
     });
 }
 
-function listItem(p, m) {
+/** Zeile in einer Liste; m: Entfernung in Metern, words: Suchwörter. */
+function listItem(p, m, words) {
     const li = el('li'), b = el('button', 'place'), text = el('span', 'place-text');
-    const cats = catNames(p);
+    const cats = catNames(p), hit = words && words.length ? descHit(p, words) : '';
     b.type = 'button';
     text.appendChild(el('b', null, titleOf(p)));
     if (p.title && (p.address || p.at)) text.appendChild(el('span', 'muted', p.address || GEO.format(p.at)));
     if (cats) text.appendChild(el('span', 'muted', cats));
+    if (hit) text.appendChild(el('span', 'found', hit));
     if (!p.at) text.appendChild(el('span', 'warn', 'ohne Position'));
     else if (p.at[2]) text.appendChild(el('span', 'warn', 'Position nur ungefähr'));
     b.append(dot(colorsOf(p), p.at && p.at[2]), text);
@@ -273,10 +293,15 @@ function listItem(p, m) {
     return li;
 }
 
-/** Eintrag im Adressbuch: alles zum Ort und was man damit tun kann. */
+/** Eintrag im Adressbuch: kleine Karte, alles zum Ort und was man damit tun kann. */
 async function showPoint(p) {
     const body = el('div', 'entry'), row = el('div', 'actions'), open = el('p', 'map-links');
-    const name = [p.title, p.address].filter(Boolean).join(', ');
+    const name = [p.title, p.address].filter(Boolean).join(', '), mapBox = p.at && el('div', 'mini-map is-view');
+    if (mapBox) {
+        mapBox.setAttribute('role', 'region');
+        mapBox.setAttribute('aria-label', 'Lage auf der Karte');
+        body.appendChild(mapBox);
+    }
     MAP.facts(body, p);
     // Eine ungefähre Position führt daneben, dann lieber die Adresse.
     const goal = p.at && (!p.at[2] || !p.address) ? p.at[0] + ',' + p.at[1] : name;
@@ -300,11 +325,17 @@ async function showPoint(p) {
     }));
     MAP.links(open, p);
     body.append(row, open);
-    let done = null;
+    body.tabIndex = -1;   // Fokus oben: Läge er auf „Schließen“, wäre die Karte bei langen Einträgen weggescrollt
+    let done = null, removeMap = null;
     const what = await openFlyover({
-        title: titleOf(p), body, wide: true, onOpen: close => { done = close; },
-        buttons: [{ label: 'Bearbeiten', kind: 'ghost', value: 'edit' }, { label: 'Schließen', kind: 'primary', value: null, autofocus: true }]
+        title: titleOf(p), body, wide: true, focus: body,
+        onOpen: close => {
+            done = close;
+            if (mapBox) removeMap = MAP.view(mapBox, p.at);
+        },
+        buttons: [{ label: 'Bearbeiten', kind: 'ghost', value: 'edit' }, { label: 'Schließen', kind: 'primary', value: null }]
     });
+    if (removeMap) removeMap();
     const now = findPoint(p.id);   // kann inzwischen in einem anderen Tab geändert sein
     if (!now) return;
     if (what === 'edit') editPoint(now);
@@ -337,7 +368,7 @@ function showLocating() {
 function radiusLabel(m) { return m ? 'bis ' + GEO.distance(m) : 'egal wie weit'; }
 
 function renderNear(list) {
-    const here = MAP.here(), box = $('nearList'), status = $('nearStatus');
+    const here = MAP.here(), box = $('nearList'), status = $('nearStatus'), words = filterIds().words;
     box.textContent = '';
     $('btnNearRetry').hidden = MAP.locating();
     $('btnNearMap').hidden = !here;
@@ -352,7 +383,7 @@ function renderNear(list) {
     status.textContent = !rows.length ? (store.points.length ? 'Kein Ort mit Position passt zum Filter.' : 'Noch keine Orte im Adressbuch.')
         : !close.length ? 'Im Umkreis von ' + GEO.distance(ui.near) + ' ist nichts. Am nächsten:'
         : close.length > PAGE ? 'Die nächsten ' + PAGE + ', Entfernung in Luftlinie.' : 'Entfernung in Luftlinie.';
-    show.forEach(r => box.appendChild(listItem(r.p, r.m)));
+    show.forEach(r => box.appendChild(listItem(r.p, r.m, words)));
 }
 
 /* ── Prüfen: Orte ohne oder mit ungefährer Position ── */
@@ -500,20 +531,22 @@ function renderAll(fit) {
     if (fit === true) MAP.fit(store.points);
 }
 
-/* ── Suche ──
- * Tippen filtert nur, was schon da ist. Ins Netz geht der Text erst auf Knopfdruck, oder mit
- * Enter, wenn im Adressbuch nichts passt oder es ein Link bzw. eine Position ist. */
+/* ── Neuen Ort suchen ──
+ * Das Feld neben „+ Neu“ sucht im Netz, aber erst auf Knopfdruck oder mit Enter. Was schon
+ * gespeichert ist, findet das Suchfeld über der Liste (isVisible), das nie ins Netz geht. */
+
+function netLabel(text) { return GEO.readable(text) ? 'Daraus einen neuen Ort anlegen' : '„' + text + '“ im Netz suchen'; }
 
 function renderNet() {
     const text = $('query').value.trim();
     $('btnNet').hidden = !text;
-    $('btnNet').textContent = GEO.readable(text) ? 'Daraus einen neuen Ort anlegen' : '„' + text + '“ im Netz suchen';
+    $('btnNet').textContent = netLabel(text);
 }
 
 /** Fundstelle: auf der Karte zeigen, sonst gleich als neuen Eintrag öffnen. */
 function takeFound(c) {
     $('query').value = $('hits').textContent = $('searchStatus').textContent = '';
-    renderPlaces();
+    renderNet();
     if (page === 'map') MAP.candidate(c, true); else editPoint(null, c);
 }
 
@@ -592,13 +625,22 @@ function download(name, text) {
 
     $('searchForm').addEventListener('submit', e => {
         e.preventDefault();
-        if (GEO.readable($('query').value) || !visiblePoints().length) search(); else $('query').blur();
+        search();
     });
     $('btnNet').addEventListener('click', search);
     $('query').addEventListener('input', () => {
         $('hits').textContent = $('searchStatus').textContent = '';
-        listLimit = PAGE;
+        renderNet();
+    });
+    $('find').addEventListener('input', () => { listLimit = PAGE; renderPlaces(); });
+    onEnter($('find'), () => $('find').blur());   // gefiltert ist schon, nur die Tastatur weg
+    $('btnFindNet').addEventListener('click', () => {
+        $('query').value = $('find').value;
+        $('find').value = '';
+        renderNet();
         renderPlaces();
+        window.scrollTo(0, 0);   // die Treffer erscheinen oben
+        search();
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') $('hits').textContent = ''; });
     document.addEventListener('click', e => { if (!e.target.closest('.search')) $('hits').textContent = ''; });
@@ -672,6 +714,7 @@ function download(name, text) {
     window.addEventListener('storage', e => { if (e.key === STORE_KEY) { loadStore(); renderAll(); } });
 
     setRadius(ui.radius);
+    renderNet();
     initInstall();
     openFromLink();
     renderAll();

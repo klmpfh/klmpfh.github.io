@@ -41,6 +41,8 @@ function uid(prefix) {
 }
 
 function norm(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+/** Für die Suche: auch ohne Akzente, „cafe“ findet „Café“ und „strasse“ findet „Straße“. */
+function foldText(s) { return norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss'); }
 
 /* ── Prüfen (gilt für alles, was von außen oder aus dem Speicher kommt) ── */
 
