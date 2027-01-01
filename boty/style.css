@@ -182,7 +182,7 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
 .tile-foot.is-used { color: var(--danger); }
 
 .tile-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--primary-strong); }
-.is-bad .tile-bar { background: var(--danger); }
+:is(.is-bad, .is-lost) .tile-bar { background: var(--danger); }
 
 .is-empty .tile-face { border-style: dashed; background: transparent; }
 .tile-plus { margin: auto; font-size: 20px; font-weight: 400; color: var(--theme-gray-400); }
@@ -434,11 +434,14 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
     cursor: pointer;
 }
 
-.months button:hover { border-color: var(--primary-strong); }
+.months button:hover:not(:disabled) { border-color: var(--primary-strong); }
+.months button:disabled { cursor: default; }
 .months button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.months .is-missed { border-color: var(--danger); background: var(--theme-danger-soft); color: var(--danger); text-decoration: line-through; }
 
 .step { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; font-size: 15px; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere; }
 .step input { flex: none; width: 19px; height: 19px; accent-color: var(--primary); }
+.step:has(:disabled) { cursor: default; color: var(--muted); }
 
 .look-steps { padding-left: 20px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 

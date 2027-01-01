@@ -10,12 +10,14 @@
  *    fest, und ein anderes Vorhaben geht nur noch sichtbar über swapTile().
  *  - won: je Art von Bingo die Nummer der Linie in LINES, die es geholt hat, sonst -1.
  * Feld:
- *   { text, short, note, kind, target, unit, log, slips, months, steps, under }
+ *   { text, short, note, kind, target, unit, log, slips, months, steps, lost, under }
  *  - short: kürzerer Text nur für den Schein, sonst ''.
  *  - kind: siehe KINDS. target/unit gelten für 'count' und 'limit'.
  *  - Der Stand liegt je Art getrennt, damit beim Wechsel der Art nichts verloren geht:
  *    log [{ at, n }] für 'once' und 'count', slips [{ at, n }] für 'avoid' und 'limit',
  *    months [12 × Tag oder ''], steps [{ text, at }] mit at = Tag oder ''.
+ *  - lost: Tag, an dem ein Feld zum Schaffen von Hand verloren gegeben wurde, sonst ''. Der Stand
+ *    bleibt dabei stehen. Die Arten zum Vermeiden gehen allein durch slips verloren.
  *  - under: überklebte Vorgänger, der älteste zuerst; jeder wie ein Feld, ohne eigenes
  *    under, dafür mit swapped = Tag des Austauschs.
  * Alle Tage als 'JJJJ-MM-TT' in lokaler Zeit.
@@ -127,6 +129,7 @@ function cleanTile(raw) {
         slips: cleanEntries(t.slips),
         months: MONTHS.map((m, i) => day(arr(t.months)[i])),
         steps: arr(t.steps).map(s => ({ text: line(s && s.text, 120), at: day(s && s.at) })).filter(s => s.text).slice(0, 60),
+        lost: day(t.lost),
         under: arr(t.under).slice(-20).map(u => {
             const old = cleanTile(Object.assign({}, u, { under: [] }));
             delete old.under;
@@ -228,6 +231,7 @@ function statusOf(tile, year) {
     let state;
     if (!tile.text) state = 'empty';
     else if (KINDS[kind].bad) state = have > need ? 'lost' : over ? 'done' : 'open';
+    else if (tile.lost) state = 'lost';
     else if (kind === 'once' ? have : need && have >= need) state = 'done';
     else state = over ? 'missed' : 'open';
     return { state, have, need };
@@ -244,12 +248,13 @@ function statusText(tile, year) {
         if (s.state === 'lost') return 'verloren: ' + have + ' statt höchstens ' + need + unit;
         return have + ' von höchstens ' + need + unit + (s.state === 'done' ? ', durchgehalten' : s.have === s.need ? ', Grenze erreicht' : '');
     }
+    const lost = s.state === 'lost' ? 'verloren am ' + fmtDay(tile.lost) : '';
     if (tile.kind === 'once') {
-        return s.state === 'done' ? 'geschafft am ' + fmtDay(tile.log[0].at) : s.state === 'missed' ? 'nicht geschafft' : 'offen';
+        return lost || (s.state === 'done' ? 'geschafft am ' + fmtDay(tile.log[0].at) : s.state === 'missed' ? 'nicht geschafft' : 'offen');
     }
     const what = tile.kind === 'months' ? ' Monaten' : tile.kind === 'steps' ? (s.need === 1 ? ' Schritt' : ' Schritten') : unit;
-    if (!s.need) return 'noch keine Schritte';
-    return have + ' von ' + need + what + (s.state === 'done' ? ', geschafft' : s.state === 'missed' ? ', nicht geschafft' : '');
+    if (!s.need) return lost || 'noch keine Schritte';
+    return have + ' von ' + need + what + (lost ? ', ' + lost : s.state === 'done' ? ', geschafft' : s.state === 'missed' ? ', nicht geschafft' : '');
 }
 
 /** Die erreichten Bingos als [{ kind, line }], höchstens eins je Art. Es zählt die Linie, die

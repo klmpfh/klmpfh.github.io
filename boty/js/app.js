@@ -388,7 +388,7 @@
             ...kids));
         const again = key && popup.querySelector('[data-key="' + key + '"]');
         if (again) again.focus();
-        else if (popup.open) (popup.querySelector('textarea, .btn-big') || popup.querySelector('.btn')).focus();
+        else if (popup.open) (popup.querySelector('textarea, .btn-big') || popup.querySelector('.btn:not(.btn-danger)')).focus();
     }
 
     const emptyCount = () => card().tiles.filter(t => !t.text).length;
@@ -417,8 +417,8 @@
         open.draft = null;
         show(t.text, place(i) + ' · ' + KINDS[t.kind].label,
             h('p', { class: 'popup-status is-' + s.state }, statusText(t, year)),
-            s.need ? h('div', { class: 'bar' + (KINDS[t.kind].bad ? ' is-bad' : '') }, h('span', { style: 'width:' + Math.min(100, s.have / s.need * 100) + '%' })) : null,
-            h('div', { class: 'do' }, ...controls(t, s)),
+            s.need ? h('div', { class: 'bar' + (KINDS[t.kind].bad || s.state === 'lost' ? ' is-bad' : '') }, h('span', { style: 'width:' + Math.min(100, s.have / s.need * 100) + '%' })) : null,
+            h('div', { class: 'do' }, ...(t.lost ? [lostRow(t)] : []), ...controls(t, s), s.state === 'open' && !KINDS[t.kind].bad ? loseButton(t) : null),
             t.note.trim() ? h('p', { class: 'note' }, t.note) : null,
             t.under.length ? underBox(t) : null,
             h('div', { class: 'popup-actions' },
@@ -426,19 +426,32 @@
                 btn('Bearbeiten', 'ghost', editView, { 'data-key': 'edit' })));
     }
 
-    function dayInput(entry, label) {
+    function dayInput(entry, label, key = 'at') {
         const input = h('input', {
-            type: 'date', value: entry.at, min: year + '-01-01', max: year + '-12-31', 'aria-label': label,
+            type: 'date', value: entry[key], min: year + '-01-01', max: year + '-12-31', 'aria-label': label,
             onchange: () => {
-                if (input.value && input.validity.valid) { entry.at = input.value; touch(); } else input.value = entry.at;
+                if (input.value && input.validity.valid) { entry[key] = input.value; touch(); } else input.value = entry[key];
             }
         });
         return input;
     }
 
-    /** Was sich an einem Feld abhaken oder zählen lässt, je nach Art. */
+    /** Ein Feld zum Schaffen vorzeitig verloren geben; die zum Vermeiden haben dafür ihren eigenen Knopf. */
+    function loseButton(t) {
+        return btn((t.kind === 'months' ? 'Monat verpasst' : 'Wird nichts mehr') + ', Feld verloren', 'danger',
+            () => act(x => { x.lost = dayIn(year); }));
+    }
+
+    function lostRow(t) {
+        return h('div', { class: 'when' }, 'Am', dayInput(t, 'Tag', 'lost'),
+            btn('Doch nicht', 'ghost', () => act(x => { x.lost = ''; })));
+    }
+
+    /** Was sich an einem Feld abhaken oder zählen lässt, je nach Art. Ist es verloren gegeben,
+     *  zeigen Monate und Schritte nur noch ihren Stand, beim Rest steht er schon darüber. */
     function controls(t, s) {
-        const now = dayIn(year);
+        const now = dayIn(year), lost = !!t.lost;
+        if (lost && (t.kind === 'once' || t.kind === 'count')) return [];
         if (t.kind === 'once') {
             return s.have
                 ? [h('div', { class: 'when' }, 'Am', dayInput(t.log[0], 'Tag'), btn('Doch nicht', 'ghost', () => act(x => { x.log = []; }), { 'data-key': 'do' }))]
@@ -451,14 +464,16 @@
                     s.state === 'open' ? h('p', { class: 'hint' }, 'Hält es bis zum 31. Dezember, zählt das Feld danach von selbst.') : null];
         }
         if (t.kind === 'months') {
+            const missed = lost ? t.months.indexOf('') : -1;        // am ersten Monat ohne Haken ist es gescheitert
             return [h('div', { class: 'months' }, ...MONTHS.map((m, k) => h('button', {
-                type: 'button', 'data-key': 'm' + k, 'aria-pressed': String(!!t.months[k]), 'aria-label': MONTH_NAMES[k],
+                type: 'button', 'data-key': 'm' + k, disabled: lost, class: k === missed ? 'is-missed' : null,
+                'aria-pressed': String(!!t.months[k]), 'aria-label': MONTH_NAMES[k] + (k === missed ? ', verpasst' : ''),
                 onclick: () => act(x => { x.months[k] = x.months[k] ? '' : now; })
             }, m)))];
         }
         if (t.kind === 'steps') {
             return t.steps.length ? t.steps.map((st, k) => h('label', { class: 'step' },
-                h('input', { type: 'checkbox', checked: !!st.at, 'data-key': 's' + k, onchange: () => act(x => { x.steps[k].at = x.steps[k].at ? '' : now; }) }),
+                h('input', { type: 'checkbox', checked: !!st.at, disabled: lost, 'data-key': 's' + k, onchange: () => act(x => { x.steps[k].at = x.steps[k].at ? '' : now; }) }),
                 h('span', null, st.text))) : [h('p', { class: 'hint' }, 'Die Schritte trägst du unter „Bearbeiten“ ein.')];
         }
         // Zählen und Höchstens

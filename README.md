@@ -54,6 +54,7 @@ relativ, über die eigene `src`-Angabe.
   der ganze Schein (`BINGOS`, es zählt die zuerst volle Linie). Arten zum Schaffen: einmal abhaken, zählen bis zum Ziel (auch Mengen mit Einheit), jeden Monat, in Schritten. Arten zum
   Vermeiden: gar nicht und höchstens n-mal; sie bleiben bis zum Jahresende offen, können vorher nur verloren gehen und zählen danach
   von selbst. Der Stand liegt je Art getrennt, ein Wechsel der Art löscht nichts.
+  Felder zum Schaffen lassen sich auch von Hand verloren geben (`lost`), etwa bei einem verpassten Monat; der Stand bleibt dabei stehen, und es geht wieder zurück.
   Ein Schein hat drei Phasen, oben auf ihm erklärt: alle 25 Felder ausfüllen, mindestens einmal mischen (beliebig oft), dann „Losspielen“.
   Nach dem Mischen (`mixed`) sind die Felder nur noch anzusehen; zum Ändern geht es zurück zum Ausfüllen, danach muss neu gemischt werden.
   Abhaken geht erst nach dem Start, dafür stehen Text, Art, Ziel und Plätze fest (`locked`).
