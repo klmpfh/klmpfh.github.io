@@ -15,6 +15,9 @@ var KLMPFH_BACKUP = (function () {
        weitere Daten. Nicht dabei sind die Zeitstempel für den Geräteabgleich (stamps),
        die Importe brauchen sie nicht und in alles-roh.json stehen sie. */
     var PAGES = [
+        { file: 'boty', label: 'Bingo of the Year', key: 'klmpfh-boty', build: function (d, now) {
+            return { app: 'boty', version: 1, exportedAt: now, cards: d.cards || {} };
+        } },
         { file: 'dilemma', label: 'Dilemma', key: 'klmpfh-dilemma', build: function (d) {
             return { app: 'dilemma', version: 1, dilemmas: list(d.dilemmas) };
         } },

@@ -74,6 +74,7 @@
         { key: '',              href: '',               label: 'Start' },
         { key: 'fragezeichen',  href: 'fragezeichen/',  label: '??? Album',          letter: '?' },
         { key: 'abz',           href: 'abz/',           label: 'Arbeitszeit-Tracker', letter: 'a' },
+        { key: 'boty',          href: 'boty/',          label: 'Bingo of the Year',  letter: 'b' },
         { key: 'choose',        href: 'choose/',        label: 'Choose Wisely',      letter: 'c' },
         { key: 'dilemma',       href: 'dilemma/',       label: 'Dilemma',            letter: 'd' },
         { key: 'fileshare',     href: 'fileshare/',     label: 'Fileshare',          letter: 'f' },

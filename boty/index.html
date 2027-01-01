@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Bingo of the Year – ein Bingo-Schein mit 25 Vorhaben für ein ganzes Jahr, zum Abhaken, Mitzählen und Durchhalten.">
+    <title>Bingo of the Year</title>
+    <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+    <!-- Installierbar & offline nutzbar (manifest.webmanifest, sw.js). -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#cc1919">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <link rel="stylesheet" href="../assets/css/reset.css">
+    <link rel="stylesheet" href="../assets/css/theme.css">
+    <!-- ?v= immer überall (auch bei nav.js) zusammen mit ASSET_VERSION in sw.js hochzählen, sonst mischt der Browser alte und neue Dateien. -->
+    <link rel="stylesheet" href="style.css?v=1.6">
+    <script src="js/state.js?v=1.6" defer></script>
+    <script src="js/image.js?v=1.6" defer></script>
+    <script src="js/app.js?v=1.6" defer></script>
+</head>
+<body>
+<script src="../assets/js/nav.js?v=1.6"></script>
+
+<div class="container">
+    <header class="app-header">
+        <h1>Bingo of the Year</h1>
+        <p>Ein Schein, 25 Vorhaben, ein ganzes Jahr.</p>
+    </header>
+
+    <main>
+        <section class="panel card" aria-labelledby="year">
+            <div class="card-head">
+                <button type="button" class="btn-step" id="btnPrev" aria-label="Ein Jahr zurück">‹</button>
+                <h2 id="year"></h2>
+                <button type="button" class="btn-step" id="btnNext" aria-label="Ein Jahr weiter">›</button>
+                <span class="days" id="days"></span>
+            </div>
+            <!-- Nur bis zum Start: ausfüllen, mischen, dann spielen (paintPhase in app.js) -->
+            <section class="phase" id="phase" aria-labelledby="phaseTitle">
+                <ol class="phase-steps">
+                    <li id="phaseFill">Ausfüllen</li>
+                    <li id="phaseMix">Mischen</li>
+                    <li id="phasePlay">Spielen</li>
+                </ol>
+                <h3 id="phaseTitle"></h3>
+                <p class="hint" id="phaseText"></p>
+                <div class="phase-count"><div class="bar"><span id="phaseBar"></span></div><span id="phaseCount"></span></div>
+                <button type="button" class="btn btn-big" id="btnShuffle"></button>
+                <button type="button" class="btn btn-primary btn-big" id="btnPhase"></button>
+                <button type="button" class="btn-back" id="btnBack">‹ Zurück zum Ausfüllen</button>
+            </section>
+            <div class="letters" aria-hidden="true"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+            <div class="board" id="board" role="group" aria-label="Felder"></div>
+            <ul class="bingos" id="bingos" aria-label="Bingos"></ul>
+            <div class="score-row" id="scoreRow">
+                <p class="score" id="score"></p>
+                <button type="button" class="btn btn-primary" id="btnShare" hidden>Bild teilen</button>
+            </div>
+            <ul class="legend" id="legend"></ul>
+            <p class="hint started" id="started"></p>
+        </section>
+
+    </main>
+
+    <section class="panel data" id="installPanel" aria-labelledby="installTitle">
+        <h2 class="panel-title" id="installTitle">Als App</h2>
+        <p class="hint">Auf dem Startbildschirm öffnet sich der Schein wie eine App und funktioniert auch ohne Internet.</p>
+        <button type="button" class="btn btn-primary" id="btnInstall" hidden>App installieren</button>
+        <p class="hint" id="installHint"></p>
+    </section>
+
+    <section class="panel data" aria-labelledby="dataTitle">
+        <h2 class="panel-title" id="dataTitle">Daten</h2>
+        <p class="hint">Alles liegt nur in diesem Browser. Ein Export ab und zu schützt den Schein übers Jahr und bringt ihn auf ein anderes Gerät.</p>
+        <div class="data-actions">
+            <button type="button" class="btn btn-ghost" id="btnExport">Export</button>
+            <button type="button" class="btn btn-ghost" id="btnImport">Import</button>
+            <button type="button" class="btn btn-danger" id="btnDelete">Schein löschen</button>
+            <input type="file" id="file" accept=".json,application/json" hidden>
+        </div>
+    </section>
+</div>
+
+<dialog class="popup" id="popup" aria-labelledby="popupTitle"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

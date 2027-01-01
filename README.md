@@ -49,6 +49,20 @@ relativ, über die eigene `src`-Angabe.
 
 - `/fragezeichen/` – Zeigt ein zufälliges Spotify-Album aus einer kuratierten Liste.
 - `/abz/` – Arbeitszeit-Tracker, erfasst Arbeitszeiten für den Tag ohne Speicherung.
+- `/boty/` – Bingo of the Year: ein Bingo-Schein (5 × 5) je Jahr. Ausgefüllt, abgehakt und ausgetauscht wird im Popup eines Felds,
+  „Nächstes leeres Feld“ führt beim Ausfüllen durch den Schein. Es gibt genau vier Bingos, jedes einmal: waagerecht, senkrecht, diagonal und
+  der ganze Schein (`BINGOS`, es zählt die zuerst volle Linie). Arten zum Schaffen: einmal abhaken, zählen bis zum Ziel (auch Mengen mit Einheit), jeden Monat, in Schritten. Arten zum
+  Vermeiden: gar nicht und höchstens n-mal; sie bleiben bis zum Jahresende offen, können vorher nur verloren gehen und zählen danach
+  von selbst. Der Stand liegt je Art getrennt, ein Wechsel der Art löscht nichts.
+  Ein Schein hat drei Phasen, oben auf ihm erklärt: alle 25 Felder ausfüllen, mindestens einmal mischen (beliebig oft), dann „Losspielen“.
+  Nach dem Mischen (`mixed`) sind die Felder nur noch anzusehen; zum Ändern geht es zurück zum Ausfüllen, danach muss neu gemischt werden.
+  Abhaken geht erst nach dem Start, dafür stehen Text, Art, Ziel und Plätze fest (`locked`).
+  „Austauschen“ klebt ein neues Vorhaben sichtbar schief über das alte, das samt Stand darunter bleibt und sich wieder freilegen lässt;
+  Bingos mit solchen Feldern gelten als geschummelt. Bei jedem Bingo entsteht ein Bild zum Teilen, Speichern oder Kopieren (`js/image.js`,
+  Canvas im Browser); lesbar sind darin nur die Vorhaben im Bingo, auf Wunsch alle oder keine. Die Schrift im Feld passt sich dem Text an,
+  ein kürzerer Text nur für den Schein ist möglich. Auf der Seite stehen bewusst keine Beispiele. Daten im localStorage (`klmpfh-boty`),
+  Export/Import als JSON (ersetzt je Jahr), auch im „Backup für alles“. Installierbar und offline nutzbar (`manifest.webmanifest`, `sw.js`, Icons in `icons/`).
+  `js/state.js` Datenmodell und Regeln, `js/app.js` Oberfläche.
 - `/choose/` – Choose Wisely: lost eine Option aus einer Liste oder markiert einen
   zufälligen Punkt auf einem Foto.
 - `/dilemma/` – Dilemma: Entscheidungshilfe für zwei oder mehr Optionen. Kategorien (mit Gewicht ½×–3×) werden je Option
