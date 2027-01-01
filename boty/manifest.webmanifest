@@ -1,7 +1,7 @@
 {
     "name": "Bingo of the Year",
     "short_name": "Bingo",
-    "description": "Ein Bingo-Schein mit 25 Vorhaben für ein ganzes Jahr, zum Abhaken, Mitzählen und Durchhalten.",
+    "description": "Bingo-Scheine mit 25 Vorhaben zum Abhaken, Mitzählen und Durchhalten.",
     "id": "./",
     "start_url": "./",
     "scope": "./",

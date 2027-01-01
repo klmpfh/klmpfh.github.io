@@ -114,15 +114,11 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
 
 /* ---------- Schein ---------- */
 
-.card-head { display: flex; align-items: center; gap: 8px; }
-.card-head h2 { font-size: 22px; font-weight: 800; color: var(--theme-text-strong); font-variant-numeric: tabular-nums; }
-.days { margin-left: auto; font-size: 12.5px; line-height: 1.4; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-.days span { display: block; }
-
-/* Auswahl des Scheins: füllt die Zeile, damit die Pfeile beim Blättern an ihrem Platz bleiben */
-.card-pick { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.card-pick .btn { flex: none; min-height: 32px; padding: 4px 10px; }
-.card-pick svg { display: block; width: 16px; height: 16px; margin: auto; }
+/* Auswahl des Scheins: füllt die Zeile, damit die Pfeile beim Blättern an ihrem Platz bleiben und vom Namen viel zu sehen ist */
+.card-pick, .card-tools { display: flex; align-items: center; gap: 8px; }
+.card-tools { margin-top: 8px; }
+.card-tools .btn { flex: none; min-height: 32px; padding: 4px 10px; }
+.card-tools svg { display: block; width: 16px; height: 16px; margin: auto; }
 
 .card-pick select {
     flex: 1;
@@ -138,6 +134,9 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
     cursor: pointer;
 }
 
+.days { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.days span { display: block; }
+
 /* Ausdrücklich, sonst nimmt die aufgeklappte Liste je nach Browser Weiß zur hellen Schrift */
 option, optgroup { background: var(--surface); color: var(--theme-text); }
 
@@ -148,11 +147,6 @@ option, optgroup { background: var(--surface); color: var(--theme-text); }
     opacity: 1;
     text-align-last: left;
     cursor: default;
-}
-
-@media (max-width: 350px) {
-    .card-pick { gap: 5px; }
-    .card-pick .btn span { display: none; }
 }
 
 .letters, .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }

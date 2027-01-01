@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Bingo of the Year – ein Bingo-Schein mit 25 Vorhaben für ein ganzes Jahr, zum Abhaken, Mitzählen und Durchhalten.">
+    <meta name="description" content="Bingo of the Year – Bingo-Scheine mit 25 Vorhaben zum Abhaken, Mitzählen und Durchhalten, für ein ganzes Jahr oder jede andere Zeit.">
     <title>Bingo of the Year</title>
     <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
     <!-- Installierbar & offline nutzbar (manifest.webmanifest, sw.js). -->
@@ -13,34 +13,31 @@
     <link rel="stylesheet" href="../assets/css/reset.css">
     <link rel="stylesheet" href="../assets/css/theme.css">
     <!-- ?v= immer überall (auch bei nav.js) zusammen mit ASSET_VERSION in sw.js hochzählen, sonst mischt der Browser alte und neue Dateien. -->
-    <link rel="stylesheet" href="style.css?v=1.9">
-    <script src="js/state.js?v=1.9" defer></script>
-    <script src="js/image.js?v=1.9" defer></script>
-    <script src="js/app.js?v=1.9" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.10">
+    <script src="js/state.js?v=1.10" defer></script>
+    <script src="js/image.js?v=1.10" defer></script>
+    <script src="js/app.js?v=1.10" defer></script>
 </head>
 <body>
-<script src="../assets/js/nav.js?v=1.9"></script>
+<script src="../assets/js/nav.js?v=1.10"></script>
 
 <div class="container">
     <header class="app-header">
         <h1>Bingo of the Year</h1>
-        <p>Ein Schein, 25 Vorhaben, ein ganzes Jahr.</p>
+        <p>Ein Schein, 25 Vorhaben, vier Bingos.</p>
     </header>
 
     <main>
-        <section class="panel card" aria-labelledby="year">
-            <div class="card-head">
-                <button type="button" class="btn-step" id="btnPrev" aria-label="Ein Jahr zurück">‹</button>
-                <h2 id="year"></h2>
-                <button type="button" class="btn-step" id="btnNext" aria-label="Ein Jahr weiter">›</button>
-                <span class="days" id="days"></span>
-            </div>
-            <!-- Die Scheine des Jahres; blättern lässt sich erst ab zweien (paintPick in app.js) -->
+        <section class="panel card" aria-label="Bingo-Schein">
+            <!-- Blättern lässt sich erst ab zwei Scheinen (paintPick in app.js) -->
             <div class="card-pick">
                 <button type="button" class="btn-step" id="btnPrevCard" aria-label="Voriger Schein" hidden>‹</button>
                 <select id="pick" aria-label="Schein"></select>
                 <button type="button" class="btn-step" id="btnNextCard" aria-label="Nächster Schein" hidden>›</button>
-                <button type="button" class="btn-step" id="btnRename" aria-label="Schein umbenennen" title="Umbenennen">
+            </div>
+            <div class="card-tools">
+                <p class="days" id="days"></p>
+                <button type="button" class="btn-step" id="btnEdit" aria-label="Name und Ende ändern" title="Name und Ende">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.7-3.2 7.6-7.6a1.3 1.3 0 0 1 1.8 0l.7.7a1.3 1.3 0 0 1 0 1.8l-7.6 7.6zM9.3 4.2l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
                 </button>
                 <button type="button" class="btn btn-ghost" id="btnNew" aria-label="Neuer Schein">+<span> Neu</span></button>
@@ -57,7 +54,6 @@
                 <div class="phase-count"><div class="bar"><span id="phaseBar"></span></div><span id="phaseCount"></span></div>
                 <button type="button" class="btn btn-big" id="btnShuffle"></button>
                 <button type="button" class="btn btn-primary btn-big" id="btnPhase"></button>
-                <button type="button" class="btn btn-ghost btn-big" id="btnCopy" hidden></button>
                 <button type="button" class="btn-back" id="btnBack">‹ Zurück zum Ausfüllen</button>
             </section>
             <div class="letters" aria-hidden="true"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
@@ -82,7 +78,7 @@
 
     <section class="panel data" aria-labelledby="dataTitle">
         <h2 class="panel-title" id="dataTitle">Daten</h2>
-        <p class="hint">Alles liegt nur in diesem Browser. Ein Export ab und zu schützt alle Scheine übers Jahr und bringt sie auf ein anderes Gerät.</p>
+        <p class="hint">Alles liegt nur in diesem Browser. Ein Export ab und zu schützt alle Scheine und bringt sie auf ein anderes Gerät.</p>
         <div class="data-actions">
             <button type="button" class="btn btn-ghost" id="btnExport">Export</button>
             <button type="button" class="btn btn-ghost" id="btnImport">Import</button>

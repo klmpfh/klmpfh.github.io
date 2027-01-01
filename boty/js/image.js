@@ -55,13 +55,13 @@ function drawFitted(ctx, text, w, h) {
 }
 
 /** Liefert ein fertig gezeichnetes <canvas>. hue = Farbton der Seite. */
-function drawBingo(card, year, texts, hue) {
+function drawBingo(card, texts, hue) {
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
     canvas.width = IMAGE.w;
     canvas.height = IMAGE.h;
     const accent = 'hsl(' + hue + ', 75%, 34%)', strong = 'hsl(' + hue + ', 72%, 25%)', dab = 'hsl(' + hue + ', 75%, 84%)';
-    const bingos = bingosOf(card, year), lucky = new Set(bingos.flatMap(b => b.line)), tiles = card.tiles;
-    const states = tiles.map(t => statusOf(t, year).state), count = s => states.filter(x => x === s).length;
+    const bingos = bingosOf(card), lucky = new Set(bingos.flatMap(b => b.line)), tiles = card.tiles;
+    const states = tiles.map(t => statusOf(t, card).state), count = s => states.filter(x => x === s).length;
     const cheated = bingos.filter(b => isCheated(card, b)).length;
 
     const box = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
@@ -87,7 +87,7 @@ function drawBingo(card, year, texts, hue) {
     ctx.fillRect(0, 0, IMAGE.w, IMAGE.h);
     write(bingoTitle(bingos), 54, 138, '900 112px', '#fff');
     // Der Name des Scheins steht dabei, außer es soll gar nichts Eigenes zu lesen sein.
-    const sub = 'Bingo of the Year ' + year + (card.name === DEFAULT_NAME || texts === 'none' ? '' : ' · ' + card.name);
+    const sub = 'Bingo of the Year' + (card.name === DEFAULT_NAME || texts === 'none' ? '' : ' · ' + card.name);
     let subSize = 41;
     do ctx.font = '700 ' + --subSize + 'px ' + IMAGE.font; while (subSize > 20 && ctx.measureText(sub).width > IMAGE.w - 116);
     write(sub, 58, 208, '700 ' + subSize + 'px', 'rgba(255, 255, 255, 0.85)');

@@ -15,9 +15,9 @@ var KLMPFH_BACKUP = (function () {
        weitere Daten. Nicht dabei sind die Zeitstempel für den Geräteabgleich (stamps),
        die Importe brauchen sie nicht und in alles-roh.json stehen sie. */
     var PAGES = [
-        // Steht nur unter oldKey etwas, war die Seite seit der Umstellung auf mehrere Scheine noch nicht im Einsatz.
-        { file: 'boty', label: 'Bingo of the Year', key: 'klmpfh-boty-2', oldKey: 'klmpfh-boty', build: function (d, now) {
-            return { app: 'boty', version: d.version || 1, exportedAt: now, cards: d.cards || {} };
+        // Steht nur unter einem der oldKeys etwas, war die Seite seit der letzten Umstellung noch nicht im Einsatz. Ihr Import kennt alle drei Formen.
+        { file: 'boty', label: 'Bingo of the Year', key: 'klmpfh-boty-3', oldKeys: ['klmpfh-boty-2', 'klmpfh-boty'], build: function (d, now) {
+            return { app: 'boty', version: d.version || 1, exportedAt: now, cards: d.cards || [] };
         } },
         { file: 'dilemma', label: 'Dilemma', key: 'klmpfh-dilemma', build: function (d) {
             return { app: 'dilemma', version: 1, dilemmas: list(d.dilemmas) };
@@ -140,8 +140,8 @@ var KLMPFH_BACKUP = (function () {
         if (!Object.keys(raw).length) return null;
         function get(key) { return raw[key] && typeof raw[key] === 'object' ? raw[key] : null; }
         PAGES.forEach(function (p) {
-            var key = raw[p.key] === undefined && p.oldKey ? p.oldKey : p.key;
-            if (raw[key] === undefined) return;
+            var key = [p.key].concat(p.oldKeys || []).find(function (k) { return raw[k] !== undefined; });
+            if (!key) return;
             try {
                 files.push({ name: p.file + '.json', text: JSON.stringify(p.build(get(key), now.toISOString(), get), null, 2) });
                 done.push(p);

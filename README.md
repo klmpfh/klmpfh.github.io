@@ -49,12 +49,12 @@ relativ, über die eigene `src`-Angabe.
 
 - `/fragezeichen/` – Zeigt ein zufälliges Spotify-Album aus einer kuratierten Liste.
 - `/abz/` – Arbeitszeit-Tracker, erfasst Arbeitszeiten für den Tag ohne Speicherung.
-- `/boty/` – Bingo of the Year: Bingo-Scheine (5 × 5) für ein Jahr, beliebig viele je Jahr, jeder mit eigenem Namen (anlegen, umbenennen und
-  durchschalten oben neben dem Jahr). Ein neues Jahr beginnt mit den Namen aus dem letzten und leeren Feldern; solange ein Schein leer ist,
-  lassen sich die Vorhaben seines Vorgängers ohne Stand übernehmen. Ausgefüllt, abgehakt und ausgetauscht wird im Popup eines Felds,
+- `/boty/` – Bingo of the Year: beliebig viele Bingo-Scheine (5 × 5), jeder mit eigenem Namen und auf Wunsch einem letzten Tag (`end`),
+  ohne Bindung an ein Jahr. Anlegen, durchschalten, Name und Ende ändern geht oben auf dem Schein; ein neuer kann die Vorhaben eines anderen
+  ohne dessen Stand übernehmen. Ausgefüllt, abgehakt und ausgetauscht wird im Popup eines Felds,
   „Nächstes leeres Feld“ führt beim Ausfüllen durch den Schein. Es gibt genau vier Bingos, jedes einmal: waagerecht, senkrecht, diagonal und
   der ganze Schein (`BINGOS`, es zählt die zuerst volle Linie). Arten zum Schaffen: einmal abhaken, zählen bis zum Ziel (auch Mengen mit Einheit), jeden Monat, in Schritten. Arten zum
-  Vermeiden: gar nicht und höchstens n-mal; sie bleiben bis zum Jahresende offen, können vorher nur verloren gehen und zählen danach
+  Vermeiden: gar nicht und höchstens n-mal; sie bleiben bis zum Ende des Scheins offen (ohne Ende dauerhaft), können vorher nur verloren gehen und zählen danach
   von selbst. Der Stand liegt je Art getrennt, ein Wechsel der Art löscht nichts.
   Felder zum Schaffen lassen sich auch von Hand verloren geben (`lost`), etwa bei einem verpassten Monat; der Stand bleibt dabei stehen, und es geht wieder zurück.
   Ein Schein hat drei Phasen, oben auf ihm erklärt: alle 25 Felder ausfüllen, mindestens einmal mischen (beliebig oft), dann „Losspielen“.
@@ -63,9 +63,10 @@ relativ, über die eigene `src`-Angabe.
   „Austauschen“ klebt ein neues Vorhaben sichtbar schief über das alte, das samt Stand darunter bleibt und sich wieder freilegen lässt;
   Bingos mit solchen Feldern gelten als geschummelt. Bei jedem Bingo entsteht ein Bild zum Teilen, Speichern oder Kopieren (`js/image.js`,
   Canvas im Browser); lesbar sind darin nur die Vorhaben im Bingo, auf Wunsch alle oder keine. Die Schrift im Feld passt sich dem Text an,
-  ein kürzerer Text nur für den Schein ist möglich. Auf der Seite stehen bewusst keine Beispiele. Daten im localStorage (`klmpfh-boty-2`),
-  Scheine der ersten Fassung (`klmpfh-boty`, einer je Jahr) kommen als „Bingo-Schein“ dazu, das Original bleibt bis zum ersten Löschen liegen.
-  Export/Import als JSON (ersetzt nur Scheine mit demselben Namen im selben Jahr), auch im „Backup für alles“. Installierbar und offline nutzbar (`manifest.webmanifest`, `sw.js`, Icons in `icons/`).
+  ein kürzerer Text nur für den Schein ist möglich. Auf der Seite stehen bewusst keine Beispiele. Daten im localStorage (`klmpfh-boty-3`).
+  Scheine früherer Fassungen (`klmpfh-boty-2` und `klmpfh-boty`, nach Jahren sortiert) werden beim ersten Öffnen umgebaut: Das Jahr kommt in den
+  Namen, das Ende ist der 31. Dezember. Das Original bleibt bis zum ersten Löschen liegen.
+  Export/Import als JSON (ersetzt nur Scheine mit demselben Namen, liest auch alte Exporte), auch im „Backup für alles“. Installierbar und offline nutzbar (`manifest.webmanifest`, `sw.js`, Icons in `icons/`).
   `js/state.js` Datenmodell und Regeln, `js/app.js` Oberfläche.
 - `/choose/` – Choose Wisely: lost eine Option aus einer Liste oder markiert einen
   zufälligen Punkt auf einem Foto.
