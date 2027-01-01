@@ -86,7 +86,11 @@ function drawBingo(card, year, texts, hue) {
     ctx.fillStyle = accent;
     ctx.fillRect(0, 0, IMAGE.w, IMAGE.h);
     write(bingoTitle(bingos), 54, 138, '900 112px', '#fff');
-    write('Bingo of the Year ' + year, 58, 208, '700 40px', 'rgba(255, 255, 255, 0.85)');
+    // Der Name des Scheins steht dabei, außer es soll gar nichts Eigenes zu lesen sein.
+    const sub = 'Bingo of the Year ' + year + (card.name === DEFAULT_NAME || texts === 'none' ? '' : ' · ' + card.name);
+    let subSize = 41;
+    do ctx.font = '700 ' + --subSize + 'px ' + IMAGE.font; while (subSize > 20 && ctx.measureText(sub).width > IMAGE.w - 116);
+    write(sub, 58, 208, '700 ' + subSize + 'px', 'rgba(255, 255, 255, 0.85)');
 
     // Schein
     const pad = 34, gap = 14, left = 50 + pad, size = (IMAGE.w - 100 - 2 * pad - (SIZE - 1) * gap) / SIZE, top = 240 + 108;

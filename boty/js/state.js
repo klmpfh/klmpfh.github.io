@@ -1,7 +1,11 @@
 /* Bingo of the Year – Datenmodell, Regeln und Speicherung (localStorage), ohne Oberfläche.
  *
  * Aufbau unter STORE_KEY:
- *   { version: 1, cards: { '2027': { tiles: [25 Felder], mixed, locked, won } } }
+ *   { version: 2, adopted, cards: { '2027': [{ name, tiles: [25 Felder], mixed, locked, won }, …] } }
+ *  - cards: je Jahr beliebig viele Scheine in der Reihenfolge, in der sie entstanden sind. Jahre, in denen
+ *    noch nichts passiert ist, fehlen; cardsOf() gibt ihnen leere Scheine mit den Namen aus dem letzten Jahr davor.
+ *  - name: im selben Jahr nur einmal vergeben (findCard), daran hängen auch Auswahl und Import.
+ *  - adopted: Prüfsumme des Texts unter OLD_KEY, der schon übernommen ist, siehe adoptOld().
  *  - tiles: zeilenweise, die Stelle in der Liste ist der Platz auf dem Schein.
  *  - mixed: true nach dem Mischen. Das geht vor dem Start beliebig oft, aber nur ohne Lücken (gapsOf).
  *    Solange es gilt, sind die Felder nicht zu bearbeiten; unmixCard() führt zurück zum Ausfüllen.
@@ -24,7 +28,10 @@
  */
 'use strict';
 
-const STORE_KEY = 'klmpfh-boty';
+const STORE_KEY = 'klmpfh-boty-2';
+const OLD_KEY = 'klmpfh-boty';          // erste Fassung: ein Schein je Jahr, ohne Namen
+const DEFAULT_NAME = 'Bingo-Schein';
+const NAME_MAX = 40;
 const SIZE = 5;
 const COUNT = SIZE * SIZE;
 const LETTERS = ['B', 'I', 'N', 'G', 'O'];
@@ -146,63 +153,163 @@ function cleanCard(raw) {
     const raws = arr(c.tiles), tiles = Array.from({ length: COUNT }, (x, i) => cleanTile(raws[i]));
     const locked = tiles.every(t => t.text) ? day(c.locked) : '';
     return {
+        name: line(c.name, NAME_MAX) || DEFAULT_NAME,
         tiles, locked,
         mixed: (c.mixed === true || c.shuffles > 0) && !gapsOf(tiles).length,       // shuffles: ältere Fassung, zählte mit
         won: Object.fromEntries(Object.keys(BINGOS).map(k => [k, c.won && LINES[k][c.won[k]] ? c.won[k] : -1]))
     };
 }
 
-/** Scheine aus beliebigen Daten; leere fallen weg. */
+/** Scheine je Jahr aus beliebigen Daten, auch aus der ersten Fassung mit einem Schein je Jahr. */
 function cleanCards(raw) {
     const out = {};
     Object.keys(raw && typeof raw === 'object' ? raw : {}).forEach(year => {
         if (!/^(19|20|21)\d\d$/.test(year)) return;
-        const card = cleanCard(raw[year]);
-        if (!isBlankCard(card)) out[year] = card;
+        const list = [], named = Array.isArray(raw[year]);
+        (named ? raw[year] : [raw[year]]).forEach(x => {
+            const card = cleanCard(x);
+            if (named || !isBlankCard(card)) addCard(list, card);
+        });
+        if (list.length) out[year] = list;
     });
     return out;
 }
 
 function isBlankCard(card) { return card.tiles.every(t => !t.text && !t.under.length); }
 
+/* ---------- Scheine eines Jahres ---------- */
+
+function findCard(list, name) { return list.find(c => c.name.toLowerCase() === name.toLowerCase()); }
+
+/** Hängt den Schein an; ist sein Name schon vergeben, bekommt er eine Nummer dazu. */
+function addCard(list, card) {
+    const name = card.name;
+    for (let n = 2; findCard(list, card.name); n++) card.name = name.slice(0, NAME_MAX - 4).trim() + ' ' + n;
+    list.push(card);
+    return card;
+}
+
+/** Nimmt den Schein heraus. Ganz ohne geht es nicht, statt des letzten bleibt ein leerer. */
+function removeCard(list, card) {
+    const i = list.indexOf(card);
+    if (i >= 0) list.splice(i, 1);
+    if (!list.length) list.push(cleanCard(null));
+}
+
+/** Jahre vor year, in denen es Scheine gibt, das jüngste zuerst. */
+function yearsBefore(year) { return Object.keys(store.cards).map(Number).filter(y => y < year).sort((a, b) => b - a); }
+
+/** So beginnt ein Jahr: mit den Namen aus dem letzten Jahr davor, aber leer. */
+function freshCards(year) {
+    const last = yearsBefore(year)[0];
+    return last ? store.cards[last].map(c => cleanCard({ name: c.name })) : [cleanCard(null)];
+}
+
+/** Alle Scheine eines Jahres, mindestens einer. Ein frisches Jahr liegt nur in fresh, bis keepYear() es übernimmt. */
+function cardsOf(year) {
+    if (store.cards[year]) return store.cards[year];
+    if (!fresh || fresh.year !== year) fresh = { year, list: freshCards(year) };
+    return fresh.list;
+}
+
+/** Ab jetzt hat das Jahr seine eigenen Scheine. */
+function keepYear(year) {
+    store.cards[year] = cardsOf(year);
+    fresh = null;       // könnte von diesem Jahr geerbt haben
+}
+
+/** Der jüngste frühere Schein mit demselben Namen und Vorhaben darauf, als { year, card }, sonst null. */
+function ancestorOf(card, year) {
+    for (const y of yearsBefore(year)) {
+        const old = findCard(store.cards[y], card.name);
+        if (old && !isBlankCard(old)) return { year: y, card: old };
+    }
+    return null;
+}
+
+/** Übernimmt die Vorhaben eines anderen Scheins, ohne dessen Stand. Bei überklebten zählt das oberste. */
+function copyPlans(card, from) {
+    card.tiles = from.tiles.map(({ text, short, note, kind, target, unit, steps }) =>
+        cleanTile({ text, short, note, kind, target, unit, steps: steps.map(s => ({ text: s.text })) }));
+}
+
 /* ---------- Speichern ---------- */
 
-let store = { version: 1, cards: {} };
+let store = { version: 2, adopted: '', cards: {} };
+let fresh = null;           // { year, list } für ein Jahr, in dem noch nichts passiert ist
 
-/** false, wenn Gespeichertes unlesbar war (es bleibt dann unter STORE_KEY + '-defekt' liegen). */
+function checksum(text) {
+    let n = 0;
+    for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0;
+    return text.length + ':' + n;
+}
+
+/** Übernimmt Scheine der ersten Fassung und lässt sie unter OLD_KEY unverändert liegen. Steht dort später
+ *  etwas anderes (ein Tab lief noch mit der alten Fassung, ein altes Backup wurde zurückgespielt), kommt
+ *  das als weiterer Schein dazu, statt etwas zu ersetzen. */
+function adoptOld(text) {
+    store.adopted = checksum(text);     // zuerst, damit Unlesbares nicht bei jedem Öffnen wieder gemeldet wird
+    const cards = cleanCards(JSON.parse(text).cards);
+    Object.keys(cards).forEach(y => cards[y].forEach(c => addCard(store.cards[y] || (store.cards[y] = []), c)));
+}
+
+/** false, wenn Gespeichertes unlesbar war (es bleibt dann unter dem Schlüssel + '-defekt' liegen). */
 function loadStore() {
-    let text = null;
-    store = { version: 1, cards: {} };
-    try {
-        text = localStorage.getItem(STORE_KEY);
-        if (text) store.cards = cleanCards(JSON.parse(text).cards);
-        return true;
-    } catch (e) {
-        try { if (text) localStorage.setItem(STORE_KEY + '-defekt', text); } catch (e2) { /* Speicher gesperrt */ }
-        return false;
-    }
+    let ok = true;
+    const read = (key, use) => {
+        let text = null;
+        try {
+            text = localStorage.getItem(key);
+            if (text) use(text);
+        } catch (e) {
+            ok = false;
+            try { if (text) localStorage.setItem(key + '-defekt', text); } catch (e2) { /* Speicher gesperrt */ }
+        }
+    };
+    store = { version: 2, adopted: '', cards: {} };
+    fresh = null;
+    read(STORE_KEY, text => {
+        const data = JSON.parse(text);
+        store.cards = cleanCards(data.cards);
+        store.adopted = str(data.adopted, 40);
+    });
+    read(OLD_KEY, text => { if (checksum(text) !== store.adopted) adoptOld(text); });
+    return ok;
 }
 
-/** Schreibt alles außer leeren Scheinen; false, wenn der Browser nicht speichern kann. */
+/** Alle Scheine außer denen aus Jahren, die beim nächsten Mal genauso leer wieder entstünden. */
+function keptCards() {
+    const cards = {}, names = list => list.map(c => c.name).join('\n');
+    Object.keys(store.cards).forEach(y => {
+        const list = store.cards[y];
+        if (!list.every(isBlankCard) || names(list) !== names(freshCards(Number(y)))) cards[y] = list;
+    });
+    return cards;
+}
+
+/** false, wenn der Browser nicht speichern kann. */
 function saveStore() {
-    const cards = {};
-    Object.keys(store.cards).forEach(y => { if (!isBlankCard(store.cards[y])) cards[y] = store.cards[y]; });
     try {
-        localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, cards }));
+        localStorage.setItem(STORE_KEY, JSON.stringify({ version: 2, adopted: store.adopted, cards: keptCards() }));
         return true;
     } catch (e) {
         return false;
     }
 }
 
-function cardOf(year) { return store.cards[year] || (store.cards[year] = cleanCard(null)); }
+/** Nach dem Löschen eines Scheins soll auch die Kopie aus der ersten Fassung weg sein, aber erst, wenn der Rest sicher gespeichert ist. */
+function dropOld() {
+    if (!saveStore()) return;
+    localStorage.removeItem(OLD_KEY);
+    store.adopted = '';
+    saveStore();
+}
 
 function exportData() {
-    saveStore();
-    return { app: 'boty', version: 1, exportedAt: new Date().toISOString(), cards: cleanCards(store.cards) };
+    return { app: 'boty', version: 2, exportedAt: new Date().toISOString(), cards: cleanCards(keptCards()) };
 }
 
-/** Text einer Exportdatei → Scheine je Jahr, oder null, wenn es keine ist. */
+/** Text einer Exportdatei → Scheine je Jahr, oder null, wenn keine darin sind. */
 function readImport(text) {
     try {
         const data = JSON.parse(text);
@@ -211,6 +318,29 @@ function readImport(text) {
     } catch (e) {
         return null;
     }
+}
+
+/** Die Scheine, die ein Import ersetzen würde, als [{ year, name }]. */
+function importClashes(cards) {
+    return Object.keys(cards).flatMap(year => cards[year].filter(c => {
+        const mine = findCard(store.cards[year] || [], c.name);
+        return mine && !isBlankCard(mine) && !isBlankCard(c);
+    }).map(c => ({ year, name: c.name })));
+}
+
+/** Übernimmt Scheine: gleicher Name im selben Jahr wird ersetzt, der Rest kommt dazu. Leere ersetzen nichts. */
+function importCards(cards) {
+    Object.keys(cards).forEach(year => {
+        let list = store.cards[year] || [];
+        if (list.length === 1 && list[0].name === DEFAULT_NAME && isBlankCard(list[0])) list = [];      // war nur der Platzhalter
+        store.cards[year] = list;
+        cards[year].forEach(c => {
+            const mine = findCard(list, c.name);
+            if (!mine) list.push(c);
+            else if (!isBlankCard(c)) list[list.indexOf(mine)] = c;
+        });
+    });
+    fresh = null;
 }
 
 /* ---------- Regeln ---------- */
