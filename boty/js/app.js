@@ -2,12 +2,13 @@
  *
  * Ein Schein hat drei Phasen: alle Felder ausfüllen, mischen (card.mixed), dann spielen (card.locked).
  * Welche läuft, steht oben auf dem Schein (paintPhase), und danach richtet sich das Popup (tileView).
+ * Losspielen, Abhaken und Austauschen geht nur zwischen seinem ersten und letzten Tag (isOn), Bearbeiten und Mischen immer.
  *
  * Jede Änderung wird sofort gespeichert. act() ist der Weg für alles, was den Stand ändert
  * (Haken, +1 …): Es vergleicht vorher und nachher, schließt das Popup, sobald ein Feld
  * entschieden ist, und zeigt bei einem neuen Bingo das Bild zum Teilen. touch() reicht für Texte und Einstellungen.
  *
- * Zu sehen ist immer ein Schein: der mit dem Namen chosen. Gibt es ihn nicht, ist es der erste, der noch läuft.
+ * Zu sehen ist immer ein Schein: der mit dem Namen chosen. Gibt es ihn nicht, ist es der erste, der gerade läuft, sonst der erste, der noch kommt.
  */
 'use strict';
 
@@ -27,7 +28,7 @@
     let paintedDay = today();
     let open = null;            // offenes Popup: { i: Platz, draft: neues Vorhaben beim Austauschen }
 
-    const card = () => findCard(store.cards, chosen) || store.cards.find(c => !isOver(c)) || store.cards[0];
+    const card = () => findCard(store.cards, chosen) || store.cards.find(isOn) || store.cards.find(isEarly) || store.cards[0];
     const tileAt = i => card().tiles[i];
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -90,7 +91,6 @@
     board.append(...buttons);
 
     function paintBoard() {
-        paintedDay = today();
         const bingos = bingosOf(card()), lucky = new Set(bingos.flatMap(b => b.line));
         buttons.forEach((b, i) => paintTile(b, i, lucky.has(i)));
         // Erst alles einsetzen, dann messen.
@@ -191,20 +191,22 @@
 
     /** Vor dem Start erklärt ein Kasten, was zu tun ist; Bingos und Punkte kommen erst danach. */
     function paintPhase(filled) {
-        const started = card().locked, full = filled === COUNT, mixed = card().mixed;
+        const started = card().locked, full = filled === COUNT, mixed = card().mixed, early = isEarly(card()), over = isOver(card());
+        const from = early ? 'ab dem ' + fmtDay(card().start) : '';
         $('phase').hidden = !!started;
         $('bingos').hidden = $('scoreRow').hidden = $('started').hidden = !started;
         if (started) {
-            $('started').textContent = 'Gestartet am ' + fmtDay(started) + '. Die Vorhaben stehen fest, ändern geht nur durch Austauschen.';
+            $('started').textContent = 'Gestartet am ' + fmtDay(started) + '. ' + (isOn(card()) ? 'Die Vorhaben stehen fest, ändern geht nur durch Austauschen.' : closedHint());
             return;
         }
         $('phaseFill').className = mixed ? 'is-done' : 'is-now';
         $('phaseMix').className = mixed ? 'is-now' : '';
-        $('phaseTitle').textContent = mixed ? 'Gemischt, es kann losgehen' : full ? 'Alles ausgefüllt, jetzt mischen' : 'Ausfüllen, mischen, losspielen';
+        $('phaseTitle').textContent = mixed ? early ? 'Gemischt und bereit' : over ? 'Gemischt, aber schon vorbei' : 'Gemischt, es kann losgehen' : full ? 'Alles ausgefüllt, jetzt mischen' : 'Ausfüllen, mischen, losspielen';
         $('phaseText').textContent = mixed
-            ? 'Mische, so oft du willst. Zum Ändern gehst du zurück zum Ausfüllen, danach wird neu gemischt. Sobald du losspielst, kannst du abhaken, und deine Vorhaben stehen fest.'
+            ? (early ? 'Losspielen geht ' + from + '. Bis dahin kannst du mischen, so oft du willst.'
+                : over ? 'Der Schein lief bis zum ' + fmtDay(card().end) + '. Zum Losspielen gib ihm beim Stift unter seinem Namen ein späteres Ende.' : 'Mische, so oft du willst.') + ' Zum Ändern gehst du zurück zum Ausfüllen, danach wird neu gemischt. Sobald du losspielst, kannst du abhaken, und deine Vorhaben stehen fest.'
             : full ? 'Ändere jetzt noch, was nicht passt. Beim Mischen bekommt jedes Feld einen zufälligen Platz, und bearbeiten kannst du es dann nur, wenn du wieder hierher zurückgehst.'
-                : 'Sind alle ' + COUNT + ' Felder ausgefüllt, mischst du sie und startest das Spiel. Erst dann kannst du abhaken, und deine Vorhaben stehen fest.';
+                : 'Sind alle ' + COUNT + ' Felder ausgefüllt, mischst du sie und startest ' + (early ? from + ' ' : '') + 'das Spiel. Erst dann kannst du abhaken, und deine Vorhaben stehen fest.';
         $('phaseBar').style.width = filled / COUNT * 100 + '%';
         $('phaseCount').textContent = filled + ' von ' + COUNT;
         // „Mischen“ bleibt beim ersten Klick an seinem Platz, damit ein zweiter nicht „Losspielen“ trifft.
@@ -213,7 +215,8 @@
         $('btnShuffle').className = 'btn btn-big btn-' + (mixed ? 'ghost' : 'primary');
         $('btnBack').hidden = !mixed;
         $('btnPhase').hidden = full && !mixed;
-        $('btnPhase').textContent = mixed ? 'Losspielen' : filled ? 'Nächstes leeres Feld' : 'Erstes Feld ausfüllen';
+        $('btnPhase').disabled = mixed && (early || over);
+        $('btnPhase').textContent = mixed ? early ? 'Losspielen ' + from : 'Losspielen' : filled ? 'Nächstes leeres Feld' : 'Erstes Feld ausfüllen';
     }
 
     function paintPick() {
@@ -224,16 +227,28 @@
         pick.disabled = $('btnPrevCard').hidden = $('btnNextCard').hidden = list.length < 2;
     }
 
-    /** Wie lange der Schein noch läuft; ohne Ende steht da nichts. */
+    /** "noch 45 Tage · 1,5 Monate"; unter einem Monat zählen nur noch die Tage herunter. */
+    function countdown(at) {
+        const days = daysBetween(today(), at), months = monthsBetween(today(), at);
+        return 'noch\u00a0' + days + (days === 1 ? '\u00a0Tag' : '\u00a0Tage') +
+            (months >= 1 ? ' · ' + months.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '\u00a0Monate' : '');
+    }
+
+    /** Wie lange es bis zum Start ist oder der Schein noch läuft; ohne Start und Ende steht da nichts. */
     function paintDays() {
-        const p = progressOf(card()), rows = [];
-        if (p && p.left < 0) rows.push('vorbei seit dem ' + fmtDay(card().end));
-        else if (p) {
-            const months = p.months.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-            rows.push(p.left ? 'noch\u00a0' + p.left + (p.left === 1 ? '\u00a0Tag' : '\u00a0Tage') + (p.months >= 1 ? ' · ' + months + '\u00a0Monate' : '') : 'letzter Tag');
-            rows.push('bis ' + fmtDay(card().end) + (p.percent === null ? '' : ' · ' + p.percent + '\u00a0% vergangen'));
-        }
+        paintedDay = today();
+        const { start, end } = card(), percent = percentOf(card());
+        const rows = isOver(card()) ? ['vorbei seit dem ' + fmtDay(end)]
+            : isEarly(card()) ? [countdown(start) + ' bis zum Start', end ? fmtDay(start) + ' bis ' + fmtDay(end) : 'ab ' + fmtDay(start)]
+                : end ? [end === today() ? 'letzter Tag' : countdown(end), 'bis ' + fmtDay(end) + (percent === null ? '' : ' · ' + percent + '\u00a0% vergangen')]
+                    : start ? ['läuft seit dem ' + fmtDay(start)] : [];
         $('days').replaceChildren(...rows.map(r => h('span', null, r)));
+    }
+
+    /** Warum sich gerade nichts abhaken lässt. */
+    function closedHint() {
+        return isEarly(card()) ? 'Der Schein beginnt am ' + fmtDay(card().start) + ', abhaken geht erst dann.'
+            : 'Der Schein lief bis zum ' + fmtDay(card().end) + ', abhaken geht nicht mehr.';
     }
 
     function render() {
@@ -265,8 +280,8 @@
         choose(list[(list.indexOf(card()) + by + list.length) % list.length].name);
     }
 
-    /** Popup für Name und Ende: own = der Schein, um den es geht, sonst entsteht ein neuer, auf Wunsch mit den Vorhaben
-     *  eines anderen. save(name, end, from) läuft nur mit einem Namen, der noch frei ist. */
+    /** Popup für Name und Zeitraum: own = der Schein, um den es geht, sonst entsteht ein neuer, auf Wunsch mit den Vorhaben
+     *  eines anderen. save({ name, start, end }, from) läuft nur mit einem Namen, der noch frei ist. */
     function cardDialog({ title, ok, own, save }) {
         const plans = own ? [] : store.cards.filter(c => !isBlankCard(c));
         const input = h('input', {
@@ -274,21 +289,25 @@
             oninput: () => { input.removeAttribute('aria-invalid'); error.textContent = ''; }
         });
         const error = h('p', { class: 'error', role: 'alert' });
-        const end = h('input', { type: 'date', min: DAY_MIN, max: DAY_MAX, value: own ? own.end : '' });
+        // Ein Ende vor dem Start lehnt schon der Browser ab, über min.
+        const limit = () => { end.min = day(start.value) || DAY_MIN; };
+        const start = h('input', { type: 'date', min: DAY_MIN, max: DAY_MAX, value: own ? own.start : today(), oninput: () => limit() });
+        const end = h('input', { type: 'date', max: DAY_MAX, value: own ? own.end : '' });
+        limit();
         const from = h('select', null, h('option', { value: '' }, 'keine, leer anfangen'), ...plans.map((c, i) => h('option', { value: String(i) }, c.name)));
         const form = h('form', {
             class: 'popup-box', onsubmit: e => {
                 e.preventDefault();
                 const name = line(input.value, NAME_MAX), other = findCard(store.cards, name);
-                if (name && (!other || other === own)) { dlg.close(); save(name, day(end.value), plans[from.value]); return; }
+                if (name && (!other || other === own)) { dlg.close(); save({ name, start: day(start.value), end: day(end.value) }, plans[from.value]); return; }
                 error.textContent = name ? '„' + other.name + '“ gibt es schon.' : 'Der Schein braucht einen Namen.';
                 input.setAttribute('aria-invalid', 'true');
                 input.focus();
             }
         }, h('h2', null, title),
             h('div', null, field('Name', input), error),
-            h('div', null, field('Läuft bis (freiwillig)', end),
-                h('p', { class: 'hint' }, 'Ist der Tag vorbei, zählen die Felder zum Vermeiden, die gehalten haben. Ohne Ende bleiben sie offen. Du kannst es jederzeit ändern.')),
+            h('div', null, h('div', { class: 'period' }, field('Erster Tag', start), field('Letzter Tag', end)),
+                h('p', { class: 'hint' }, 'Abhaken geht nur in dieser Zeit, die Felder bearbeiten jederzeit. Der erste Tag darf auch schon vorbei sein. Nach dem letzten zählen die Felder zum Vermeiden, die gehalten haben. Beide Tage sind freiwillig und lassen sich jederzeit ändern.')),
             plans.length ? field('Vorhaben übernehmen aus', from) : null,
             h('div', { class: 'popup-actions' }, btn('Abbrechen', 'ghost', () => dlg.close()), h('button', { type: 'submit', class: 'btn btn-primary' }, ok)));
         const dlg = h('dialog', { class: 'popup popup-small', 'aria-label': title, onclose: () => dlg.remove() }, form);
@@ -300,11 +319,11 @@
     function newCard() {
         cardDialog({
             title: 'Neuer Schein', ok: 'Anlegen',
-            save: (name, end, from) => {
-                const fresh = addCard(store.cards, cleanCard({ name, end }));
+            save: (set, from) => {
+                const fresh = addCard(store.cards, cleanCard(set));
                 if (from) copyPlans(fresh, from);
                 persist();
-                choose(name);
+                choose(fresh.name);
                 if (from) toast('Vorhaben aus „' + from.name + '“ übernommen. Du kannst sie noch ändern.');
             }
         });
@@ -313,10 +332,10 @@
     function editCard() {
         const own = card();
         cardDialog({
-            title: 'Name und Ende', ok: 'Speichern', own,
-            save: (name, end) => {
-                Object.assign(own, { name, end });
-                choose(name);       // führt mit dem neuen Ende auch own.won nach, deshalb erst danach speichern
+            title: 'Name und Zeitraum', ok: 'Speichern', own,
+            save: set => {
+                Object.assign(own, set);
+                choose(own.name);       // führt mit dem neuen Ende auch own.won nach, deshalb erst danach speichern
                 persist();
             }
         });
@@ -346,7 +365,7 @@
             text: 'Ab dann kannst du abhaken und mitzählen. Text, Art und Ziel aller Felder stehen dafür fest, das lässt sich nicht zurücknehmen. Ein anderes Vorhaben geht nur noch sichtbar durch Austauschen, und Mischen geht nicht mehr. Schau am besten vorher nach Tippfehlern.' +
                 (endless ? ' Der Schein hat noch kein Ende. Die Felder zum Vermeiden zählen erst, wenn du beim Stift unter dem Namen eins festlegst, das geht auch später.' : '')
         }).then(yes => {
-            if (!yes) return;
+            if (!yes || !isOn(card())) return;
             startCard(card());
             touch();
             paintDays();
@@ -500,22 +519,24 @@
     }
 
     function mainView() {
-        const i = open.i, t = tileAt(i), s = statusOf(t, card());
+        const i = open.i, t = tileAt(i), s = statusOf(t, card()), on = isOn(card());
         open.draft = null;
         show(t.text, place(i) + ' · ' + KINDS[t.kind].label,
             h('p', { class: 'popup-status is-' + s.state }, statusText(t, card())),
             s.need ? h('div', { class: 'bar' + (KINDS[t.kind].bad || s.state === 'lost' ? ' is-bad' : '') }, h('span', { style: 'width:' + Math.min(100, s.have / s.need * 100) + '%' })) : null,
-            h('div', { class: 'do' }, ...(t.lost ? [lostRow(t)] : []), ...controls(t, s), s.state === 'open' && !KINDS[t.kind].bad ? loseButton(t) : null),
+            h('div', { class: 'do' }, ...(t.lost && on ? [lostRow(t)] : []), ...controls(t, s), on && s.state === 'open' && !KINDS[t.kind].bad ? loseButton(t) : null),
             t.note.trim() ? h('p', { class: 'note' }, t.note) : null,
-            t.under.length ? underBox(t) : null,
+            t.under.length ? underBox(t, !on) : null,
+            on ? null : h('p', { class: 'hint' }, closedHint()),
             h('div', { class: 'popup-actions' },
-                btn('Austauschen', 'ghost', swapView, { 'data-key': 'swap' }),
-                btn('Bearbeiten', 'ghost', editView, { 'data-key': 'edit' })));
+                on ? btn('Austauschen', 'ghost', swapView, { 'data-key': 'swap' }) : null,
+                btn('Bearbeiten', 'ghost', editView, { 'data-key': 'edit' }),
+                on ? null : btn('Schließen', 'primary', () => popup.close())));
     }
 
     function dayInput(entry, label, key = 'at') {
         const input = h('input', {
-            type: 'date', value: entry[key], min: DAY_MIN, max: card().end || DAY_MAX, 'aria-label': label,
+            type: 'date', value: entry[key], min: card().start || DAY_MIN, max: card().end || DAY_MAX, 'aria-label': label,
             onchange: () => {
                 if (input.value && input.validity.valid) { entry[key] = input.value; touch(); } else input.value = entry[key];
             }
@@ -526,7 +547,7 @@
     /** Ein Feld zum Schaffen vorzeitig verloren geben; die zum Vermeiden haben dafür ihren eigenen Knopf. */
     function loseButton(t) {
         return btn((t.kind === 'months' ? 'Monat verpasst' : 'Wird nichts mehr') + ', Feld verloren', 'danger',
-            () => act(x => { x.lost = dayIn(card()); }));
+            () => act(x => { x.lost = today(); }));
     }
 
     function lostRow(t) {
@@ -539,11 +560,12 @@
             : 'Der Schein hat noch kein Ende. Leg beim Stift unter seinem Namen eins fest, danach zählt das Feld von selbst.';
     }
 
-    /** Was sich an einem Feld abhaken oder zählen lässt, je nach Art. Ist es verloren gegeben,
-     *  zeigen Monate und Schritte nur noch ihren Stand, beim Rest steht er schon darüber. */
+    /** Was sich an einem Feld abhaken oder zählen lässt, je nach Art. Ist es verloren gegeben oder läuft der Schein gerade
+     *  nicht, zeigen Monate, Schritte und Einträge nur noch ihren Stand, beim Rest steht er schon darüber. */
     function controls(t, s) {
-        const now = dayIn(card()), lost = !!t.lost;
+        const now = today(), lost = !!t.lost, on = isOn(card()), fixed = lost || !on;
         if (lost && (t.kind === 'once' || t.kind === 'count')) return [];
+        if (!on && (t.kind === 'once' || t.kind === 'avoid')) return [];
         if (t.kind === 'once') {
             return s.have
                 ? [h('div', { class: 'when' }, 'Am', dayInput(t.log[0], 'Tag'), btn('Doch nicht', 'ghost', () => act(x => { x.log = []; }), { 'data-key': 'do' }))]
@@ -558,18 +580,22 @@
         if (t.kind === 'months') {
             const missed = lost ? t.months.indexOf('') : -1;        // am ersten Monat ohne Haken ist es gescheitert
             return [h('div', { class: 'months' }, ...MONTHS.map((m, k) => h('button', {
-                type: 'button', 'data-key': 'm' + k, disabled: lost, class: k === missed ? 'is-missed' : null,
+                type: 'button', 'data-key': 'm' + k, disabled: fixed, class: k === missed ? 'is-missed' : null,
                 'aria-pressed': String(!!t.months[k]), 'aria-label': MONTH_NAMES[k] + (k === missed ? ', verpasst' : ''),
                 onclick: () => act(x => { x.months[k] = x.months[k] ? '' : now; })
             }, m)))];
         }
         if (t.kind === 'steps') {
             return t.steps.length ? t.steps.map((st, k) => h('label', { class: 'step' },
-                h('input', { type: 'checkbox', checked: !!st.at, disabled: lost, 'data-key': 's' + k, onchange: () => act(x => { x.steps[k].at = x.steps[k].at ? '' : now; }) }),
+                h('input', { type: 'checkbox', checked: !!st.at, disabled: fixed, 'data-key': 's' + k, onchange: () => act(x => { x.steps[k].at = x.steps[k].at ? '' : now; }) }),
                 h('span', null, st.text))) : [h('p', { class: 'hint' }, 'Die Schritte trägst du unter „Bearbeiten“ ein.')];
         }
         // Zählen und Höchstens
         const bad = t.kind === 'limit', list = bad ? 'slips' : 'log';
+        const entries = t[list].length ? h('ul', { class: 'log', 'aria-label': 'Einträge' }, ...t[list].map((e, k) => h('li', null,
+            h('strong', null, '+' + fmtNum(e.n)), on ? dayInput(e, 'Tag') : fmtDay(e.at),
+            on ? h('button', { type: 'button', class: 'btn-close', 'aria-label': 'Eintrag löschen', onclick: () => act(x => x[list].splice(k, 1)) }, '×') : null)).reverse()) : null;
+        if (!on) return [entries];
         const add = n => act(x => x[list].push({ at: now, n }));
         const amount = h('input', {
             type: 'text', inputmode: 'decimal', maxlength: 12, id: 'amount', 'data-key': 'amount',
@@ -583,24 +609,22 @@
         return [
             btn(bad ? '+1, ist passiert' : '+1', (bad ? 'danger' : 'primary') + ' btn-big', () => add(1), { 'data-key': 'do' }),
             h('div', { class: 'amount' }, h('label', { for: 'amount' }, 'Andere Menge' + (t.unit ? ' (' + t.unit + ')' : '')), amount, btn('Eintragen', 'ghost', addAmount)),
-            t[list].length ? h('ul', { class: 'log', 'aria-label': 'Einträge' }, ...t[list].map((e, k) => h('li', null,
-                h('strong', null, '+' + fmtNum(e.n)), dayInput(e, 'Tag'),
-                h('button', { type: 'button', class: 'btn-close', 'aria-label': 'Eintrag löschen', onclick: () => act(x => x[list].splice(k, 1)) }, '×'))).reverse()) : null
+            entries
         ];
     }
 
-    function underBox(t) {
+    function underBox(t, fixed) {
         return h('div', { class: 'under' },
             h('p', { class: 'popup-sub' }, 'Darunter klebt'),
             h('ul', null, ...t.under.map(u => h('li', null, h('span', null, u.text),
                 h('small', null, statusText(u, card()) + (u.swapped ? ', überklebt am ' + fmtDay(u.swapped) : '')))).reverse()),
-            btn('Wieder abziehen', 'ghost', () => {
+            fixed ? null : btn('Wieder abziehen', 'ghost', () => {
                 const i = open.i;
                 ask({
                     title: 'Aufkleber abziehen?', danger: true, ok: 'Abziehen',
                     text: 'Darunter kommt „' + t.under[t.under.length - 1].text + '“ mit dem alten Stand zurück. „' + t.text + '“ ist dann weg.'
                 }).then(yes => {
-                    if (!yes) return;
+                    if (!yes || !open) return;      // das Popup darunter kann inzwischen zugegangen sein
                     unswapTile(card(), i);
                     touch();
                     tileView();
@@ -632,7 +656,7 @@
                 field('Kürzer für den Schein (freiwillig)', short),
                 field('Notiz (freiwillig)', note)),
             !locked && t.under.length ? underBox(t) : null,
-            h('p', { class: 'hint' }, locked ? 'Das Spiel läuft: „' + t.text + '“ lässt sich nur noch austauschen.' : 'Abhaken kannst du, sobald der Schein voll und gemischt ist und du losspielst.'),
+            h('p', { class: 'hint' }, locked ? isOn(card()) ? 'Das Spiel läuft: „' + t.text + '“ lässt sich nur noch austauschen.' : 'Vorhaben, Art und Ziel stehen seit dem Losspielen fest.' : 'Abhaken kannst du, sobald der Schein voll und gemischt ist und du losspielst.'),
             h('div', { class: 'popup-actions' },
                 btn('Fertig', fresh && nextEmpty(i) >= 0 ? 'ghost' : 'primary', () => { if (locked) mainView(); else popup.close(); }),
                 fresh && nextEmpty(i) >= 0 ? btn('Nächstes leeres Feld', 'primary', () => {
@@ -651,7 +675,7 @@
     function swapView() {
         const i = open.i, draft = open.draft = blankTile();
         const go = btn('Drüberkleben', 'primary', () => {
-            swapTile(card(), i, draft, dayIn(card()));
+            swapTile(card(), i, draft, today());
             touch();
             popup.close();
             if (!calm()) {
@@ -864,10 +888,14 @@
         if (popup.open) popup.close();
         render();
     });
-    // Über Mitternacht offen geblieben: Nach dem letzten Tag zählt, was bis dahin gehalten hat.
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && paintedDay !== today() && !popup.open) render();
-    });
+    // Über Mitternacht offen geblieben: Der Countdown geht weiter, und nach dem letzten Tag geht kein Abhaken mehr.
+    function newDay() {
+        if (document.hidden || paintedDay === today()) return;
+        if (popup.open && card().locked && isOver(card())) popup.close();
+        if (!popup.open) render();
+    }
+    document.addEventListener('visibilitychange', newDay);
+    setInterval(newDay, 15000);
 
     const { readable, converted } = loadStore();
     try { chosen = localStorage.getItem(CHOSEN_KEY) || ''; } catch (e) { /* Speicher gesperrt */ }

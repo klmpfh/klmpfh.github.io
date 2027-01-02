@@ -49,8 +49,10 @@ relativ, über die eigene `src`-Angabe.
 
 - `/fragezeichen/` – Zeigt ein zufälliges Spotify-Album aus einer kuratierten Liste.
 - `/abz/` – Arbeitszeit-Tracker, erfasst Arbeitszeiten für den Tag ohne Speicherung.
-- `/boty/` – Bingo of the Year: beliebig viele Bingo-Scheine (5 × 5), jeder mit eigenem Namen und auf Wunsch einem letzten Tag (`end`),
-  ohne Bindung an ein Jahr. Anlegen, durchschalten, Name und Ende ändern geht oben auf dem Schein; ein neuer kann die Vorhaben eines anderen
+- `/boty/` – Bingo of the Year: beliebig viele Bingo-Scheine (5 × 5), jeder mit eigenem Namen und auf Wunsch einem ersten und letzten Tag
+  (`start`, `end`), ohne Bindung an ein Jahr. Losspielen, Abhaken und Austauschen geht nur in dieser Zeit, die Felder bearbeiten und mischen unabhängig davon;
+  der erste Tag darf beim Anlegen schon vorbei sein. Oben steht der Countdown bis zum Start oder Ende, Monate nur ab einem ganzen, darunter allein die Tage.
+  Anlegen, durchschalten, Name und Zeitraum ändern geht oben auf dem Schein, auch nach dem Ende; ein neuer kann die Vorhaben eines anderen
   ohne dessen Stand übernehmen. Ausgefüllt, abgehakt und ausgetauscht wird im Popup eines Felds,
   „Nächstes leeres Feld“ führt beim Ausfüllen durch den Schein. Es gibt genau vier Bingos, jedes einmal: waagerecht, senkrecht, diagonal und
   der ganze Schein (`BINGOS`, es zählt die zuerst volle Linie). Arten zum Schaffen: einmal abhaken, zählen bis zum Ziel (auch Mengen mit Einheit), jeden Monat, in Schritten. Arten zum
@@ -65,7 +67,7 @@ relativ, über die eigene `src`-Angabe.
   Canvas im Browser); lesbar sind darin nur die Vorhaben im Bingo, auf Wunsch alle oder keine. Die Schrift im Feld passt sich dem Text an,
   ein kürzerer Text nur für den Schein ist möglich. Auf der Seite stehen bewusst keine Beispiele. Daten im localStorage (`klmpfh-boty-3`).
   Scheine früherer Fassungen (`klmpfh-boty-2` und `klmpfh-boty`, nach Jahren sortiert) werden beim ersten Öffnen umgebaut: Das Jahr kommt in den
-  Namen, das Ende ist der 31. Dezember. Das Original bleibt bis zum ersten Löschen liegen.
+  Namen, der Zeitraum ist der 1. Januar bis 31. Dezember. Das Original bleibt bis zum ersten Löschen liegen.
   Export/Import als JSON (ersetzt nur Scheine mit demselben Namen, liest auch alte Exporte), auch im „Backup für alles“. Installierbar und offline nutzbar (`manifest.webmanifest`, `sw.js`, Icons in `icons/`).
   `js/state.js` Datenmodell und Regeln, `js/app.js` Oberfläche.
 - `/choose/` – Choose Wisely: lost eine Option aus einer Liste oder markiert einen

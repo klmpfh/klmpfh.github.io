@@ -7,7 +7,7 @@
  * oder nav.js ASSET_VERSION erhöhen und dieselbe Zahl in index.html bei allen
  * "?v=..."-Verweisen eintragen (Begründung siehe sport/sw.js).
  * ========================================================================== */
-var ASSET_VERSION = '1.10';
+var ASSET_VERSION = '1.11';
 var CACHE_VERSION = 'boty-v' + ASSET_VERSION;
 var V = '?v=' + ASSET_VERSION;
 

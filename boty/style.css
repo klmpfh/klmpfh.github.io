@@ -112,6 +112,11 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
 .extras .field { flex: 1; min-width: 0; }
 .extras .field-num { flex: 0 1 110px; }
 
+/* Erster und letzter Tag nebeneinander, auf sehr schmalen Bildschirmen untereinander */
+.period { display: flex; flex-wrap: wrap; gap: 8px; }
+.period .field { flex: 1 1 135px; min-width: 0; }
+.period + .hint { margin-top: 6px; }
+
 /* ---------- Schein ---------- */
 
 /* Auswahl des Scheins: füllt die Zeile, damit die Pfeile beim Blättern an ihrem Platz bleiben und vom Namen viel zu sehen ist */

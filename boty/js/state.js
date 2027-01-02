@@ -1,11 +1,13 @@
 /* Bingo of the Year – Datenmodell, Regeln und Speicherung (localStorage), ohne Oberfläche.
  *
  * Aufbau unter STORE_KEY:
- *   { version: 3, adopted: [Prüfsummen], cards: [{ name, end, tiles: [25 Felder], mixed, locked, won }, …] }
+ *   { version: 3, adopted: [Prüfsummen], cards: [{ name, start, end, tiles: [25 Felder], mixed, locked, won }, …] }
  *  - cards: beliebig viele Scheine in der Reihenfolge, in der sie entstanden sind, im Speicher mindestens einer.
  *  - name: nur einmal vergeben (findCard), daran hängen auch Auswahl und Import.
- *  - end: letzter Tag des Scheins oder ''. Danach ist er vorbei (isOver): Was zum Vermeiden ist und gehalten hat,
- *    zählt, was zum Schaffen ist und offen blieb, ist nicht geschafft. Ohne Ende bleibt beides offen.
+ *  - start, end: erster und letzter Tag des Scheins, jeder auch ''. Nur dazwischen (isOn) wird gespielt, also abgehakt
+ *    und ausgetauscht. Die Felder zu bearbeiten und zu mischen hängt nicht am Zeitraum. Danach (isOver) steht das
+ *    Ergebnis fest: Was zum Vermeiden ist und gehalten hat, zählt, was zum Schaffen ist und offen blieb, ist nicht
+ *    geschafft. Ohne Ende bleibt beides offen.
  *  - adopted: Prüfsummen der Texte unter OLD_KEYS, die schon übernommen sind, siehe adoptOld().
  *  - tiles: zeilenweise, die Stelle in der Liste ist der Platz auf dem Schein.
  *  - mixed: true nach dem Mischen. Das geht vor dem Start beliebig oft, aber nur ohne Lücken (gapsOf).
@@ -74,20 +76,26 @@ function today() {
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
 
+function isEarly(card) { return !!card.start && today() < card.start; }
 function isOver(card) { return !!card.end && today() > card.end; }
+function isOn(card) { return !isEarly(card) && !isOver(card); }
 
-/** Heute, aber höchstens der letzte Tag des Scheins (fürs Nachtragen danach). */
-function dayIn(card) { return isOver(card) ? card.end : today(); }
+/** Ganze Tage von einem Tag bis zu einem anderen. */
+function daysBetween(from, to) {
+    const num = at => { const [y, m, d] = at.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+    return num(to) - num(from);
+}
 
-/** Wie weit es bis zum Ende ist, null ohne Ende: left = ganze Tage nach heute, months = dasselbe in Monaten (angebrochene
- *  anteilig), percent = vergangene ganze Tage seit dem Spielstart in %, vor dem Start null. */
-function progressOf(card) {
-    if (!card.end) return null;
-    const parts = at => at.split('-').map(Number), now = today();
-    const num = at => { const [y, m, d] = parts(at); return Date.UTC(y, m - 1, d) / 86400000; };
-    const month = at => { const [y, m, d] = parts(at); return y * 12 + m + d / new Date(Date.UTC(y, m, 0)).getUTCDate(); };
-    const left = num(card.end) - num(now), since = card.locked ? num(now) - num(card.locked) : 0;
-    return { left, months: month(card.end) - month(now), percent: card.locked ? Math.floor(since / (since + left + 1) * 100) : null };
+/** Dasselbe in Monaten, angebrochene anteilig. */
+function monthsBetween(from, to) {
+    const num = at => { const [y, m, d] = at.split('-').map(Number); return y * 12 + m + d / new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+    return num(to) - num(from);
+}
+
+/** Vergangene ganze Tage in %, gerechnet ab dem ersten Tag des Scheins, ohne ihn ab dem Spielstart; null, wenn einer der Tage fehlt. */
+function percentOf(card) {
+    const from = card.start || card.locked;
+    return from && card.end ? Math.floor(daysBetween(from, today()) / (daysBetween(from, card.end) + 1) * 100) : null;
 }
 
 /** "3. März", außerhalb des laufenden Jahres mit Jahreszahl. */
@@ -149,10 +157,11 @@ function blankTile() { return cleanTile(null); }
 function cleanCard(raw) {
     const c = raw && typeof raw === 'object' ? raw : {};
     const raws = arr(c.tiles), tiles = Array.from({ length: COUNT }, (x, i) => cleanTile(raws[i]));
-    const locked = tiles.every(t => t.text) ? day(c.locked) : '';
+    const locked = tiles.every(t => t.text) ? day(c.locked) : '', start = day(c.start), end = day(c.end);
     return {
         name: line(c.name, NAME_MAX) || DEFAULT_NAME,
-        end: day(c.end),
+        start: end && start > end ? '' : start,
+        end,
         tiles, locked,
         mixed: (c.mixed === true || c.shuffles > 0) && !gapsOf(tiles).length,       // shuffles: ältere Fassung, zählte mit
         won: Object.fromEntries(Object.keys(BINGOS).map(k => [k, c.won && LINES[k][c.won[k]] ? c.won[k] : -1]))
@@ -168,6 +177,7 @@ function cleanCards(raw) {
             const card = cleanCard(x);
             if (card.name === DEFAULT_NAME && isBlankCard(card)) return;        // war nur der Platzhalter für das Jahr
             card.name = withYear(card.name, year);
+            card.start = year + '-01-01';
             card.end = year + '-12-31';
             addCard(out, card);
         });
@@ -200,7 +210,7 @@ function removeCard(list, card) {
 }
 
 /** Nur der leere Schein, der von selbst da ist? */
-function isPlaceholder(list) { return list.length === 1 && list[0].name === DEFAULT_NAME && !list[0].end && isBlankCard(list[0]); }
+function isPlaceholder(list) { return list.length === 1 && list[0].name === DEFAULT_NAME && !list[0].start && !list[0].end && isBlankCard(list[0]); }
 
 /** Übernimmt die Vorhaben eines anderen Scheins, ohne dessen Stand. Bei überklebten zählt das oberste. */
 function copyPlans(card, from) {
@@ -225,8 +235,9 @@ function adoptOld(text) {
     store.adopted.push(checksum(text));     // zuerst, damit Unlesbares nicht bei jedem Öffnen wieder gemeldet wird
     const data = JSON.parse(text);
     if (typeof data.adopted === 'string') store.adopted.push(data.adopted);     // hatte die zweite Fassung schon von der ersten
-    const known = new Set(store.cards.map(c => JSON.stringify(c)));
-    cleanCards(data.cards).forEach(c => { if (!known.has(JSON.stringify(c))) addCard(store.cards, c); });
+    const key = c => JSON.stringify(Object.assign({}, c, { start: '' }));       // den ersten Tag gab es beim Übernehmen zuerst noch nicht
+    const known = new Set(store.cards.map(key));
+    cleanCards(data.cards).forEach(c => { if (!known.has(key(c))) addCard(store.cards, c); });
 }
 
 /** readable: false, wenn Gespeichertes unlesbar war (es bleibt dann unter dem Schlüssel + '-defekt' liegen).
@@ -394,8 +405,8 @@ function shuffleCard(card) {
 /** Zurück zum Ausfüllen: Die Felder sind wieder zu bearbeiten, vor dem Start muss erneut gemischt werden. */
 function unmixCard(card) { if (!card.locked) card.mixed = false; }
 
-/** Startet das Spiel, sobald gemischt ist. */
-function startCard(card) { if (card.mixed && !card.locked) card.locked = today(); }
+/** Startet das Spiel, sobald gemischt ist, aber nur im Zeitraum des Scheins. */
+function startCard(card) { if (card.mixed && !card.locked && isOn(card)) card.locked = today(); }
 
 /** Klebt fresh über das Feld; das bisherige bleibt samt Stand darunter. */
 function swapTile(card, i, fresh, at) {
